@@ -12,6 +12,10 @@ Built with modern web technologies and designed to run both visually and headles
 Realistic physics • AI racing • Browser rendering • Headless simulation
 </p>
 
+<p align="center">
+<strong>▶ Play it now: <a href="https://racingos.netlify.app">racingos.netlify.app</a></strong>
+</p>
+
 ---
 
 ## Why RacingOS?
@@ -250,8 +254,8 @@ Renderer / Headless Runtime
 Clone:
 
 ```bash
-git clone https://github.com/yourusername/racingos-3d.git
-cd racingos-3d
+git clone https://github.com/sergioneo/racingos.git
+cd racingos
 ```
 
 Install:

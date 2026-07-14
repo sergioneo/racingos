@@ -73,7 +73,7 @@ function parseKml(text) {
     const coordsRaw = (block.match(/<coordinates>([\s\S]*?)<\/coordinates>/) || [])[1];
     if (!coordsRaw) continue;
     const dims = geom === 'Point' ? 3 : 2;
-    features.push({ name, geom, coords: parseCoords(coordsRaw, dims), folder: folders[folders.length - 1] || null });
+    features.push({ name, geom, coords: parseCoords(coordsRaw, dims), folder: folders[folders.length - 1] || null, folderPath: folders.slice() });
   }
   return features;
 }
@@ -99,6 +99,7 @@ const survey = {
   },
   surfaces: { gravel: [], grass: [], coloredAsphalt: [] },
   gantries: [],
+  bridges: [],
   serviceRoads: [],
   structures: [],
   trees: [],
@@ -134,11 +135,56 @@ for (const f of byName(/^gantry\b/i)) {
   const w = (f.name.match(/(\d+(?:\.\d+)?)\s*m wide/i) || [])[1];
   survey.gantries.push({ name: f.name, span: f.coords, oneSided, width: w ? Number(w) : null });
 }
+// Overpasses / land bridges: a 2-point LineString drawn edge-to-edge across the
+// track (like a gantry span). Rendered as a solid branded deck bridging the track
+// with grass earth mounds at each abutment. Name may carry sizing hints:
+//   "bridge (10m wide)"  -> deck depth along travel; "clearance 6m"; "mound 24m".
+for (const f of byName(/^bridge\b|\b(?:overpass|land\s?bridge)\b/i)) {
+  if (f.geom !== 'LineString') continue;
+  const deckWidth = (f.name.match(/(\d+(?:\.\d+)?)\s*m wide/i) || [])[1];
+  const clearance = (f.name.match(/clearance\s*(\d+(?:\.\d+)?)/i) || [])[1];
+  const mound = (f.name.match(/mound\s*(\d+(?:\.\d+)?)/i) || [])[1];
+  survey.bridges.push({
+    name: f.name,
+    span: f.coords,
+    deckWidth: deckWidth ? Number(deckWidth) : null,
+    clearance: clearance ? Number(clearance) : null,
+    moundLength: mound ? Number(mound) : null,
+  });
+}
+// Cloud-authored land bridges: nested folders "land bridges" > "bridge N" >
+// { road, mound left, mound right } of Point placemarks. The road cloud is the
+// crossing centerline; each mound cloud is an earth-bank footprint. Grouped by
+// the enclosing "bridge N" folder so multiple bridges stay separate.
+{
+  const groups = new Map();
+  for (const f of features) {
+    if (f.geom !== 'Point') continue;
+    const bridgeFolder = (f.folderPath || []).find(n => /^bridge\b/i.test(n));
+    if (!bridgeFolder) continue;
+    if (!groups.has(bridgeFolder)) groups.set(bridgeFolder, { deck: [], mounds: new Map() });
+    const g = groups.get(bridgeFolder);
+    const imm = f.folder || '';
+    const pt = [f.coords[0][0], f.coords[0][1]]; // lon,lat (drop altitude)
+    if (/road|deck/i.test(imm)) g.deck.push(pt);
+    else if (/mound|bank/i.test(imm)) {
+      if (!g.mounds.has(imm)) g.mounds.set(imm, []);
+      g.mounds.get(imm).push(pt);
+    }
+  }
+  for (const [name, g] of groups) {
+    const mounds = [...g.mounds.entries()].map(([label, ring]) => ({
+      side: label.replace(/^mound\s*/i, '').trim() || label, ring,
+    }));
+    survey.bridges.push({ name, deck: g.deck, mounds });
+  }
+}
 // Surveyed trackside structures (grandstands / buildings / pit garage). Polygon
 // footprints; rendered as extruded volumes draped to terrain. Grandstand quads
 // that aren't clean rectangles are simplified to an oriented box at render time.
 for (const f of features.filter(f => f.geom === 'Polygon')) {
   const kind = /grandstand/i.test(f.name) ? 'grandstand'
+    : /\b(?:tent|marquee)\b/i.test(f.name) ? 'tent'
     : /^garage/i.test(f.name) ? 'garage'
     : /^building/i.test(f.name) ? 'building' : null;
   if (kind) survey.structures.push({ name: f.name, kind, ring: f.coords });

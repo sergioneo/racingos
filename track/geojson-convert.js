@@ -102,6 +102,25 @@ export function convertSurveyToLocal(survey, mainCoords, mainLength, centerlineP
         const w = toWorldXZ(r.centerline);
         return w && w.length >= 2 ? { name: r.name, width: r.width || 6, points: w } : null;
       }).filter(Boolean) : null,
+      // Overpasses / land bridges. Two authoring shapes are supported:
+      //  - point clouds: a `deck` road centerline + `mounds[{side,ring}]` earth
+      //    banks (surveyed footprints) — the renderer fits the deck to the gap
+      //    between the mounds and builds a grass mound per cloud.
+      //  - a simple 2-point `span` across the track (auto-generated mounds).
+      bridges: Array.isArray(survey.bridges) ? survey.bridges.map(b => {
+        if (Array.isArray(b.mounds) || Array.isArray(b.deck)) {
+          const deck = Array.isArray(b.deck) ? toWorldXZ(b.deck) : null;
+          const mounds = (b.mounds || []).map(m => {
+            const ring = toWorldXZ(m.ring);
+            return ring && ring.length >= 3 ? { side: m.side || null, ring } : null;
+          }).filter(Boolean);
+          return { name: b.name, deck, mounds, deckWidth: b.deckWidth || null, clearance: b.clearance || null };
+        }
+        const w = toWorldXZ(b.span);
+        return w && w.length >= 2
+          ? { name: b.name, left: w[0], right: w[w.length - 1], deckWidth: b.deckWidth || null, clearance: b.clearance || null, moundLength: b.moundLength || null }
+          : null;
+      }).filter(Boolean) : null,
       // Trackside structures (grandstand/building/garage) — world-space polygon
       // footprints, draped to terrain and extruded by the environment renderer.
       structures: Array.isArray(survey.structures) ? survey.structures.map(s => {

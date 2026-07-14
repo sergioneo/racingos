@@ -1032,7 +1032,304 @@ export class EnvironmentRenderer {
     }
     // Service roads are rendered as flat asphalt strips by generateSurveyedSurfaces
     // (surveyLocal.surfaces.serviceRoad), not as 3D roadway decks.
+    this.addSurveyedBridges();
     this.addSurveyedStructures();
+  }
+
+  // Surveyed overpasses / land bridges (circuits/<id>.survey.json `bridges`): a
+  // solid branded deck spanning the track at clearance height, with a grass earth
+  // mound at each abutment (the banks the deck springs from). Each survey entry is
+  // an edge-to-edge span (left/right = track edges).
+  addSurveyedBridges() {
+    const bridges = this.track?.surveyedBridges;
+    if (!Array.isArray(bridges) || bridges.length === 0) return;
+    for (const b of bridges) {
+      if (Array.isArray(b.mounds) && b.mounds.length) this.addLandBridgeFromClouds(b);
+      else if (b.left && b.right) this.addLandBridgeSpan(b);
+    }
+  }
+
+  _elevAt(x, z) { return this.track?.getElevationAt ? this.track.getElevationAt(x, z).y : 0; }
+
+  // PCA-fit an oriented footprint to a point cloud: centroid, principal axis, and
+  // half-extents along/across that axis.
+  _fitCloud(pts) {
+    const n = pts.length;
+    let cx = 0, cz = 0;
+    for (const p of pts) { cx += p.x; cz += p.z; }
+    cx /= n; cz /= n;
+    let sxx = 0, sxz = 0, szz = 0;
+    for (const p of pts) { const dx = p.x - cx, dz = p.z - cz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
+    const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+    const ax = Math.cos(ang), az = Math.sin(ang), px = -az, pz = ax;
+    let uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
+    for (const p of pts) {
+      const dx = p.x - cx, dz = p.z - cz;
+      const u = dx * ax + dz * az, v = dx * px + dz * pz;
+      uMin = Math.min(uMin, u); uMax = Math.max(uMax, u);
+      vMin = Math.min(vMin, v); vMax = Math.max(vMax, v);
+    }
+    return { cx, cz, ang, ux: ax, uz: az, rx: (uMax - uMin) / 2, rz: (vMax - vMin) / 2 };
+  }
+
+  _bridgeMaterials() {
+    return {
+      deckMat: new THREE.MeshStandardMaterial({ color: 0x8f9398, roughness: 0.9, metalness: 0.0 }),
+      grassMat: this._grassGroundMaterial(),
+    };
+  }
+
+  // A material that reuses the world ground's grass textures so mounds blend with
+  // the terrain. UVs are world-planar (see _addBridgeMound) at the ground's tile
+  // size, so cloned maps use repeat (1,1). Falls back to flat green off-ground.
+  _grassGroundMaterial() {
+    if (this._moundGrassMat) return this._moundGrassMat;
+    const gmat = this.game?.groundMesh?.material;
+    const gmap = gmat && gmat.map;
+    if (!gmap) {
+      this._moundGrassTile = 12;
+      this._moundGrassMat = new THREE.MeshStandardMaterial({ color: 0x5f7d3a, roughness: 0.97, metalness: 0.0, side: THREE.DoubleSide });
+      return this._moundGrassMat;
+    }
+    const params = this.game.groundMesh.geometry.parameters || {};
+    const rep = gmap.repeat.x || 1;
+    this._moundGrassTile = params.width ? params.width / rep : 12; // metres per grass tile
+    const clone = (t) => { if (!t) return null; const c = t.clone(); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.repeat.set(1, 1); c.needsUpdate = true; return c; };
+    this._moundGrassMat = new THREE.MeshStandardMaterial({
+      color: gmat.color ? gmat.color.clone() : new THREE.Color(0xffffff),
+      map: clone(gmap),
+      normalMap: clone(gmat.normalMap),
+      roughnessMap: clone(gmat.roughnessMap),
+      roughness: gmat.roughness ?? 0.95,
+      metalness: gmat.metalness ?? 0.0,
+      side: THREE.DoubleSide,
+    });
+    return this._moundGrassMat;
+  }
+
+  // Branded facia material: the sponsor texture tiled along the deck at a fixed
+  // real-world size (integer copies → even/centred, never cut mid-logo) rather than
+  // one stretched copy across the whole span.
+  _bridgeFaciaMaterial(b, len) {
+    const base = this._getGantryPanelMaterial
+      ? this._getGantryPanelMaterial({ panel: b?.panel, name: b?.name })
+      : null;
+    if (!base || !base.map) return new THREE.MeshStandardMaterial({ color: 0x2a2f3a, roughness: 0.8, side: THREE.DoubleSide });
+    const tile = (b && b.panel && b.panel.tileMeters) || 12; // metres per sponsor copy
+    const copies = Math.max(1, Math.round(len / tile));
+    const map = base.map.clone();
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(copies, 1);
+    map.offset.set(0, 0);
+    map.needsUpdate = true;
+    return new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide });
+  }
+
+  // Solid branded deck spanning left→right at `clearance` above the ground, with a
+  // branded facia on each traffic-facing side. Returns the deck top Y.
+  _addBridgeDeck(group, left, right, deckWidth, clearance, mats, b) {
+    const dx = right.x - left.x, dz = right.z - left.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 2) return null;
+    const ux = dx / len, uz = dz / len;
+    const midX = (left.x + right.x) * 0.5, midZ = (left.z + right.z) * 0.5;
+    const groundMax = Math.max(this._elevAt(left.x, left.z), this._elevAt(right.x, right.z));
+    const deckThk = 1.6;
+    const deckUnderY = groundMax + clearance;
+    const deckTopY = deckUnderY + deckThk;
+    const spanQuat = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(1, 0, 0), new THREE.Vector3(ux, 0, uz));
+
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(len, deckThk, deckWidth), mats.deckMat);
+    deck.position.set(midX, deckUnderY + deckThk * 0.5, midZ);
+    deck.quaternion.copy(spanQuat);
+    deck.castShadow = true; deck.receiveShadow = true;
+    group.add(deck);
+
+    const faciaH = 2.6;
+    const faciaMat = this._bridgeFaciaMaterial(b, len);
+    for (const sgn of [1, -1]) {
+      const facia = new THREE.Mesh(new THREE.BoxGeometry(len, faciaH, 0.3), faciaMat);
+      const off = new THREE.Vector3(0, deckTopY - faciaH * 0.5 + 0.4, sgn * (deckWidth * 0.5)).applyQuaternion(spanQuat);
+      facia.position.set(midX + off.x, off.y, midZ + off.z);
+      facia.quaternion.copy(spanQuat);
+      group.add(facia);
+    }
+    return deckTopY;
+  }
+
+  // 2D convex hull (Andrew's monotone chain) over {x,z} points, CCW, no repeat.
+  _convexHull2D(points) {
+    const pts = points.map(p => ({ x: p.x, z: p.z })).sort((a, b) => a.x - b.x || a.z - b.z);
+    if (pts.length < 3) return pts;
+    const cross = (o, a, b) => (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x);
+    const lower = [];
+    for (const p of pts) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+      lower.push(p);
+    }
+    const upper = [];
+    for (let i = pts.length - 1; i >= 0; i--) {
+      const p = pts[i];
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+      upper.push(p);
+    }
+    lower.pop(); upper.pop();
+    return lower.concat(upper);
+  }
+
+  // A grass earth mound built from the surveyed footprint. Base = the cloud's
+  // convex hull (real outline); the surface lofts in concentric rings up to an apex
+  // and tapers to ground at the hull edge all around (no wall). The apex is biased
+  // toward the track (`toTrack`) so the track-facing side is short & steep and the
+  // far side is a long gentle slope. Rises to ≈ deck level.
+  _addBridgeMound(group, cloud, fit, peakY, grassMat, toTrack) {
+    const hull = this._convexHull2D(cloud);
+    if (hull.length < 3) return;
+    const cx = fit.cx, cz = fit.cz;
+    const baseY = this._elevAt(cx, cz);
+    const peak = Math.max(2, peakY - baseY);
+    const K = hull.length;
+
+    let tx = toTrack ? toTrack.x : 0, tz = toTrack ? toTrack.z : 0;
+    const tl = Math.hypot(tx, tz);
+    if (tl > 1e-6) { tx /= tl; tz /= tl; } else { tx = 1; tz = 0; }
+    // Footprint reach toward the track (for apex bias) and away from it (how far to
+    // stretch the gentle back slope).
+    let reachT = 0, reachF = 0;
+    for (const h of hull) { const d = (h.x - cx) * tx + (h.z - cz) * tz; reachT = Math.max(reachT, d); reachF = Math.max(reachF, -d); }
+    // Apex biased toward the track → short steep front, long gentle back.
+    const bias = 0.45;
+    const ax = cx + tx * bias * reachT, az = cz + tz * bias * reachT;
+
+    // Ground boundary: the hull, pushed OUTWARD only on the far (anti-track) side so
+    // the back slope runs out well beyond the surveyed points and blends to ground.
+    const extMax = Math.max(6, reachF * 0.9);
+    const B = hull.map(h => {
+      let ox = h.x - cx, oz = h.z - cz; const ol = Math.hypot(ox, oz) || 1; ox /= ol; oz /= ol;
+      const far = Math.max(0, ox * -tx + oz * -tz); // 1 directly behind, 0 at track/sides
+      const ext = extMax * far * far;
+      return { x: h.x + ox * ext, z: h.z + oz * ext };
+    });
+
+    const tile = this._moundGrassTile || 12; // world metres per grass tile
+    const positions = [], uvs = [];
+    const push = (x, y, z) => { positions.push(x, y, z); uvs.push(x / tile, z / tile); };
+
+    // Rings scale the ground boundary toward the (biased) apex. Cosine profile is
+    // flat at the top AND flat where it meets the ground (k=1 → 0 slope), so the
+    // mound melts into the terrain instead of ending on a hard rim.
+    const scales = [1.0, 0.82, 0.64, 0.46, 0.28, 0.12];
+    const idx = (r, i) => r * K + i;
+    for (const k of scales) {
+      const y = baseY + peak * 0.5 * (1 + Math.cos(k * Math.PI));
+      for (const b of B) push(ax + (b.x - ax) * k, y, az + (b.z - az) * k);
+    }
+    const apex = positions.length / 3;
+    push(ax, baseY + peak, az);
+
+    const faces = [];
+    for (let r = 0; r < scales.length - 1; r++) {
+      for (let i = 0; i < K; i++) {
+        const j = (i + 1) % K;
+        faces.push(idx(r, i), idx(r, j), idx(r + 1, j));
+        faces.push(idx(r, i), idx(r + 1, j), idx(r + 1, i));
+      }
+    }
+    const top = scales.length - 1;
+    for (let i = 0; i < K; i++) faces.push(idx(top, i), idx(top, (i + 1) % K), apex);
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uvs), 2));
+    geo.setIndex(faces);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, grassMat);
+    mesh.receiveShadow = true; mesh.castShadow = true;
+    mesh.userData.subsystem = 'structures';
+    group.add(mesh);
+  }
+
+  // Cloud-authored land bridge: deck spans the gap between the two mound footprints
+  // (over the track); each mound is a grass bank fitted to its surveyed cloud.
+  addLandBridgeFromClouds(b) {
+    const mounds = b.mounds
+      .map(m => (m.ring && m.ring.length >= 3 ? { ring: m.ring, fit: this._fitCloud(m.ring) } : null))
+      .filter(Boolean);
+    if (mounds.length < 1) return;
+    const group = new THREE.Group();
+    group.name = b.name || 'Land bridge';
+    group.userData.subsystem = 'structures';
+    const mats = this._bridgeMaterials(b);
+
+    const clearance = b.clearance || 6.5;
+    const deckWidth = b.deckWidth || 11;
+    let deckTopY = null, deckMid = null;
+    if (mounds.length >= 2) {
+      // Deck spans just the GAP between the mounds' inner (facing) edges, plus a
+      // small embed into each bank — centred on the gap over the track. (Running
+      // centroid→centroid skews toward the larger mound and looks off-centre.)
+      const A = mounds[0], C = mounds[mounds.length - 1];
+      const a = A.fit, c = C.fit;
+      let dx = c.cx - a.cx, dz = c.cz - a.cz; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+      const reachToward = (ring, ox, oz, sx, sz) => { let r = -Infinity; for (const p of ring) r = Math.max(r, (p.x - ox) * sx + (p.z - oz) * sz); return r; };
+      const rA = reachToward(A.ring, a.cx, a.cz, dx, dz);   // A's front edge toward C
+      const rC = reachToward(C.ring, c.cx, c.cz, -dx, -dz); // C's front edge toward A
+      const innerA = { x: a.cx + dx * rA, z: a.cz + dz * rA };
+      const innerC = { x: c.cx - dx * rC, z: c.cz - dz * rC };
+      const embed = 12; // tuck the deck ends well under each bank
+      const deckL = { x: innerA.x - dx * embed, z: innerA.z - dz * embed };
+      const deckR = { x: innerC.x + dx * embed, z: innerC.z + dz * embed };
+      deckMid = { x: (innerA.x + innerC.x) / 2, z: (innerA.z + innerC.z) / 2 };
+      deckTopY = this._addBridgeDeck(group, deckL, deckR, deckWidth, clearance, mats, b);
+    } else if (b.deck && b.deck.length >= 2) {
+      // Single mound: fall back to the road centerline's extent for the deck.
+      const d0 = b.deck[0], d1 = b.deck[b.deck.length - 1];
+      deckMid = { x: (d0.x + d1.x) / 2, z: (d0.z + d1.z) / 2 };
+      deckTopY = this._addBridgeDeck(group, d0, d1, deckWidth, clearance, mats, b);
+    }
+    const peakY = deckTopY != null ? deckTopY : this._elevAt(mounds[0].fit.cx, mounds[0].fit.cz) + clearance + 1.6;
+    // Each bank is tallest on the side facing the track (toward the deck midpoint).
+    for (const m of mounds) {
+      const toTrack = deckMid ? { x: deckMid.x - m.fit.cx, z: deckMid.z - m.fit.cz } : null;
+      this._addBridgeMound(group, m.ring, m.fit, peakY, mats.grassMat, toTrack);
+    }
+
+    this.scene.add(group);
+  }
+
+  // Simple span-authored land bridge: a 2-point survey span across the track with
+  // auto-generated abutment mounds (used when no mound clouds were surveyed).
+  addLandBridgeSpan(b) {
+    const left = b.left, right = b.right;
+    const dx = right.x - left.x, dz = right.z - left.z;
+    const spanLength = Math.hypot(dx, dz);
+    if (spanLength < 2) return;
+    const ux = dx / spanLength, uz = dz / spanLength;
+    const group = new THREE.Group();
+    group.name = b.name || 'Land bridge';
+    group.userData.subsystem = 'structures';
+    const mats = this._bridgeMaterials(b);
+    const clearance = b.clearance || 6.5;
+    const deckWidth = b.deckWidth || 10;
+    const moundLen = b.moundLength || 22;
+    const deckTopY = this._addBridgeDeck(group, left, right, deckWidth, clearance, mats, b);
+    const peakY = deckTopY != null ? deckTopY : this._elevAt(left.x, left.z) + clearance + 1.6;
+    // A mound centred outboard of each endpoint (inner edge meets the track edge).
+    // Synthesize an elliptical footprint cloud so it flows through the same builder.
+    const nx = -uz, nz = ux; // perpendicular (along travel)
+    for (const end of [{ p: left, out: -1 }, { p: right, out: 1 }]) {
+      const cx = end.p.x + ux * end.out * moundLen, cz = end.p.z + uz * end.out * moundLen;
+      const rx = moundLen, rz = deckWidth * 1.6;
+      const cloud = [];
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2, lx = Math.cos(a) * rx, lz = Math.sin(a) * rz;
+        cloud.push({ x: cx + lx * ux + lz * nx, z: cz + lx * uz + lz * nz });
+      }
+      // Tallest on the track-facing side (toward the endpoint, i.e. −outward).
+      this._addBridgeMound(group, cloud, { cx, cz }, peakY, mats.grassMat, { x: -end.out * ux, z: -end.out * uz });
+    }
+    this.scene.add(group);
   }
 
   // Surveyed trackside structures (circuits/<id>.survey.json `structures`):
@@ -1138,6 +1435,9 @@ export class EnvironmentRenderer {
         gs.position.set(cx, baseY, cz);
         gs.rotation.y = Math.atan2(fx, fz); // local +Z (stand front) → facing dir
         group.add(gs);
+      } else if (s.kind === 'tent') {
+        const tent = this._buildSurveyedTent(pts, cx, cz, baseY);
+        if (tent) group.add(tent);
       } else {
         const height = s.kind === 'garage' ? 6.5 : 9;
         const color = s.kind === 'garage' ? 0x9b9f9c : 0xb8bcc0;
@@ -1146,6 +1446,64 @@ export class EnvironmentRenderer {
       }
     }
     this.scene.add(group);
+  }
+
+  // A gabled marquee/hospitality tent fitted to a surveyed polygon footprint.
+  // PCA-fits the footprint to a clean oriented rectangle (ridge along the long
+  // axis), then builds low fabric walls + a peaked ridge roof in off-white.
+  _buildSurveyedTent(pts, cx, cz, baseY) {
+    // Oriented rectangle via PCA (same approach as grandstands).
+    let sxx = 0, sxz = 0, szz = 0;
+    for (const p of pts) { const dx = p.x - cx, dz = p.z - cz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
+    const ang = 0.5 * Math.atan2(2 * sxz, sxx - szz);
+    const ax = Math.cos(ang), az = Math.sin(ang);   // principal (length/ridge) axis
+    const px = -az, pz = ax;                          // perpendicular (depth) axis
+    let uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
+    for (const p of pts) {
+      const dx = p.x - cx, dz = p.z - cz;
+      const u = dx * ax + dz * az, v = dx * px + dz * pz;
+      uMin = Math.min(uMin, u); uMax = Math.max(uMax, u);
+      vMin = Math.min(vMin, v); vMax = Math.max(vMax, v);
+    }
+    const width = Math.max(4, uMax - uMin);   // along ridge (local x)
+    const depth = Math.max(4, vMax - vMin);   // across ridge (local z)
+    if (!Number.isFinite(width) || !Number.isFinite(depth)) return null;
+    const wallH = Math.min(5, Math.max(2.5, Math.min(width, depth) * 0.1));
+    const roofH = Math.min(10, Math.max(3, Math.min(width, depth) * 0.28));
+
+    const fabric = new THREE.MeshLambertMaterial({ color: 0xeeece3, side: THREE.DoubleSide });
+    const g = new THREE.Group();
+    g.userData.subsystem = 'structures';
+
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(width, wallH, depth), fabric);
+    walls.position.y = wallH / 2;
+    g.add(walls);
+
+    // Gabled roof: ridge along local x at z=0, eaves at ±depth/2.
+    const hw = width / 2, hd = depth / 2, y0 = wallH, ay = wallH + roofH;
+    const T = (a, b, c) => [...a, ...b, ...c];
+    const verts = new Float32Array([
+      // long slope +z (two triangles)
+      ...T([-hw, y0, hd], [hw, y0, hd], [hw, ay, 0]),
+      ...T([-hw, y0, hd], [hw, ay, 0], [-hw, ay, 0]),
+      // long slope -z
+      ...T([hw, y0, -hd], [-hw, y0, -hd], [-hw, ay, 0]),
+      ...T([hw, y0, -hd], [-hw, ay, 0], [hw, ay, 0]),
+      // gable ends
+      ...T([hw, y0, hd], [hw, y0, -hd], [hw, ay, 0]),
+      ...T([-hw, y0, -hd], [-hw, y0, hd], [-hw, ay, 0]),
+    ]);
+    const roofGeo = new THREE.BufferGeometry();
+    roofGeo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    roofGeo.computeVertexNormals();
+    const roof = new THREE.Mesh(roofGeo, fabric);
+    g.add(roof);
+
+    // Local +x → world (ax,az): THREE rotationY maps local +x to (cosθ,-sinθ),
+    // so θ = -ang. Base sits on the lowest ground under the footprint.
+    g.position.set(cx, baseY, cz);
+    g.rotation.y = -ang;
+    return g;
   }
 
   // Flat-roofed prism from a world-space footprint ring (handles concave footprints

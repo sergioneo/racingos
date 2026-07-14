@@ -189,6 +189,7 @@ export class Track {
         ...(svSurf.grass || []).map(s => ({ polygon: s.points, surface: 'grass' })),
       ] : null;
       this.surveyedGantries = circuit.properties?.surveyLocal?.gantries || null;
+      this.surveyedBridges = circuit.properties?.surveyLocal?.bridges || null;
       this.surveyedServiceRoads = circuit.properties?.surveyLocal?.serviceRoads || null;
       this.surveyedStructures = circuit.properties?.surveyLocal?.structures || null;
       this.surveyedTreeLines = circuit.properties?.surveyLocal?.treeLines || null;

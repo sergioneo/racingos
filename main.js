@@ -14,14 +14,14 @@ import { escapeHtml, formatTrackType, formatWetness, formatWind, getTeamTierLabe
 const RECENT_TRACKS_KEY = 'racingos_recent_tracks';
 const LAST_SETUP_KEY = 'racingos_last_setup';
 const GARAGE_SECTIONS_KEY = 'racingos_garage_sections';
-const PREFERRED_TRACK_IDS = new Set(['miami']);
+const PREFERRED_TRACK_IDS = new Set(['miami', 'silverstone']);
 const NOT_RECOMMENDED_TRACKS = {
   suzuka: 'Figure-8 overpass is not modeled reliably yet',
   monaco: 'Historic 1929-style layout; race flow is not representative yet',
 };
 
 const FS_MODE_KEY = 'racingos_full_sim_mode';
-const APPROVED_CIRCUIT_IDS = new Set(['miami']);
+const APPROVED_CIRCUIT_IDS = new Set(['miami', 'silverstone']);
 {
   const fsParam = new URLSearchParams(window.location.search).get('fullSimMode');
   if (fsParam === '1' || fsParam === 'true' || fsParam === 'yes') {
