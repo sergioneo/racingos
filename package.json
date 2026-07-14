@@ -1,0 +1,32 @@
+{
+  "name": "racing-os",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "serve": "python3 -m http.server 3000",
+    "test": "node test/run-unit.js",
+    "test:scenarios": "node test/runner.js",
+    "test:all": "node test/run-all.js",
+    "baseline:capture": "node test/baseline.js --capture",
+    "baseline:check": "node test/baseline.js --check",
+    "baseline:check:fast": "node test/baseline.js --check --fast",
+    "test:browser": "node test/browser-smoke.js",
+    "check:file-sizes": "node scripts/check-file-sizes.js",
+    "gate": "npm test && npm run baseline:check:fast && npm run test:browser && npm run check:imports && npm run check:stranded",
+    "gate:full": "npm run test:all && npm run baseline:check && npm run test:browser && npm run check:imports && npm run check:stranded",
+    "check:imports": "node scripts/check-imports.js",
+    "check:stranded": "node scripts/check-stranded-refs.js",
+    "check": "npm run check:imports && npm run check:stranded && npm run check:file-sizes && npm test",
+    "test:scenarios:check": "node test/check-scenarios.js"
+  },
+  "dependencies": {
+    "geotiff": "^3.0.5",
+    "three": "^0.160.0"
+  },
+  "devDependencies": {
+    "vite": "^5.0.0"
+  }
+}

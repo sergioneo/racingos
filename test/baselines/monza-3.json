@@ -1,0 +1,59 @@
+{
+  "node": "v25.9.0",
+  "config": {
+    "id": "monza-3",
+    "track": "monza",
+    "aiCount": 3,
+    "maxLaps": 2
+  },
+  "digest": {
+    "frames": 14865,
+    "duration": 247.75,
+    "events": {
+      "wall_collision": 18,
+      "car_collision": 3,
+      "fastest_lap": 5
+    },
+    "cars": [
+      {
+        "position": 1,
+        "driver": "LVO",
+        "laps": 2,
+        "bestLap": 115,
+        "maxSpeed": 333.01,
+        "totalDistance": 12248.3,
+        "wallHits": 7,
+        "rescues": 4,
+        "carCollisions": 3,
+        "damage": 0,
+        "dnf": false
+      },
+      {
+        "position": 2,
+        "driver": "MSI",
+        "laps": 2,
+        "bestLap": 120.85,
+        "maxSpeed": 331,
+        "totalDistance": 11781.1,
+        "wallHits": 5,
+        "rescues": 4,
+        "carCollisions": 3,
+        "damage": 0,
+        "dnf": false
+      },
+      {
+        "position": 3,
+        "driver": "ECR",
+        "laps": 2,
+        "bestLap": 119.383,
+        "maxSpeed": 333.65,
+        "totalDistance": 11632.6,
+        "wallHits": 6,
+        "rescues": 2,
+        "carCollisions": 0,
+        "damage": 0,
+        "dnf": false
+      }
+    ]
+  }
+}

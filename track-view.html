@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Track View</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #1a1a1a; color: #eee; font-family: system-ui, sans-serif; }
+  #controls {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+    background: rgba(20,20,20,0.95); padding: 10px 20px;
+    display: flex; align-items: center; gap: 16px; border-bottom: 1px solid #333;
+  }
+  #controls select, #controls label { font-size: 14px; color: #ccc; }
+  #controls select {
+    background: #333; color: #eee; border: 1px solid #555;
+    padding: 4px 8px; border-radius: 4px;
+  }
+  #controls label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  #controls input[type=checkbox] { accent-color: #e10600; }
+  #info {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 10;
+    background: rgba(20,20,20,0.95); padding: 8px 20px;
+    font-size: 12px; color: #888; border-top: 1px solid #333;
+  }
+  canvas { display: block; margin-top: 44px; }
+</style>
+</head>
+<body>
+<div id="controls">
+  <select id="trackSelect"></select>
+  <label><input type="checkbox" id="showRacingLine" checked> Racing Line</label>
+  <label><input type="checkbox" id="showSpeeds" checked> Speed Colors</label>
+  <label><input type="checkbox" id="showCenterline"> Centerline</label>
+  <label><input type="checkbox" id="showWaypoints"> Waypoints</label>
+  <label><input type="checkbox" id="showBrakingMarkers" checked> Braking Markers</label>
+  <label><input type="checkbox" id="showRunoffs" checked> Runoffs</label>
+  <label><input type="checkbox" id="showBarriers"> Barriers</label>
+  <span style="color:#555">|</span>
+  <button id="runSim" style="background:#333;color:#eee;border:1px solid #555;padding:4px 10px;border-radius:4px;cursor:pointer;font-size:13px">Run Sim</button>
+  <input type="range" id="playback" min="0" max="0" value="0" style="width:200px;display:none">
+  <span id="playbackInfo" style="font-size:12px;color:#aaa"></span>
+  <button id="playPause" style="background:#333;color:#eee;border:1px solid #555;padding:4px 8px;border-radius:4px;cursor:pointer;font-size:13px;display:none">Play</button>
+  <select id="playSpeed" style="background:#333;color:#eee;border:1px solid #555;padding:4px 6px;border-radius:4px;font-size:12px;display:none">
+    <option value="0.02">0.02x</option>
+    <option value="0.05">0.05x</option>
+    <option value="0.1">0.1x</option>
+    <option value="0.25">0.25x</option>
+    <option value="0.5" selected>0.5x</option>
+    <option value="1">1x</option>
+    <option value="2">2x</option>
+    <option value="5">5x</option>
+  </select>
+</div>
+<div id="info">Loading...</div>
+<canvas id="canvas"></canvas>
+
+<script type="module">
+import { CircuitLoader } from './circuit-loader.js';
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const info = document.getElementById('info');
+const trackSelect = document.getElementById('trackSelect');
+
+const tracks = [
+  'austin','bahrain','baku','barcelona','budapest','imola','jeddah','lusail',
+  'melbourne','mexico','miami','monaco','montreal','monza','saopaulo','shanghai',
+  'silverstone','singapore','spa','spielberg','suzuka','vegas','yasmarina','zandvoort'
+];
+
+tracks.forEach(t => {
+  const opt = document.createElement('option');
+  opt.value = t;
+  opt.textContent = t.charAt(0).toUpperCase() + t.slice(1);
+  if (t === 'monza') opt.selected = true;
+  trackSelect.appendChild(opt);
+});
+
+let trackData = null;
+let racingLineData = null;
+let runoffAreas = [];
+let pan = { x: 0, y: 0 };
+let zoom = 1;
+let dragging = false;
+let dragStart = { x: 0, y: 0 };
+let panStart = { x: 0, y: 0 };
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight - 44;
+  draw();
+}
+
+function fitToScreen(points) {
+  if (!points.length) return;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of points) {
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+    minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
+  }
+  const w = maxX - minX || 1;
+  const h = maxZ - minZ || 1;
+  const padding = 60;
+  zoom = Math.min(
+    (canvas.width - padding * 2) / w,
+    (canvas.height - padding * 2) / h
+  );
+  pan.x = canvas.width / 2 - (minX + maxX) / 2 * zoom;
+  pan.y = canvas.height / 2 - (minZ + maxZ) / 2 * zoom;
+}
+
+function toScreen(x, z) {
+  return { x: x * zoom + pan.x, y: z * zoom + pan.y };
+}
+
+function draw() {
+  if (!ctx) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (!trackData) return;
+
+  const showRL = document.getElementById('showRacingLine').checked;
+  const showSpeeds = document.getElementById('showSpeeds').checked;
+  const showCenter = document.getElementById('showCenterline').checked;
+  const showWP = document.getElementById('showWaypoints').checked;
+
+  const pts = trackData.points;
+  const halfWidth = 7;
+
+  if (document.getElementById('showRunoffs').checked && runoffAreas.length > 0) {
+    drawRunoffs();
+  }
+
+  // Draw track surface
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const s = toScreen(pts[i].x, -pts[i].z);
+    if (i === 0) ctx.moveTo(s.x, s.y);
+    else ctx.lineTo(s.x, s.y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(60,60,60,0.3)';
+  ctx.fill();
+
+  // Draw track outline with width
+  const normals = [];
+  for (let i = 0; i < pts.length; i++) {
+    const prev = pts[(i - 1 + pts.length) % pts.length];
+    const next = pts[(i + 1) % pts.length];
+    const dx = next.x - prev.x, dz = next.z - prev.z;
+    const len = Math.sqrt(dx * dx + dz * dz) || 1;
+    normals.push({ x: dz / len, z: -dx / len });
+  }
+
+  // Left edge
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const s = toScreen(pts[i].x + normals[i].x * halfWidth, -(pts[i].z + normals[i].z * halfWidth));
+    if (i === 0) ctx.moveTo(s.x, s.y);
+    else ctx.lineTo(s.x, s.y);
+  }
+  ctx.closePath();
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Right edge
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const s = toScreen(pts[i].x - normals[i].x * halfWidth, -(pts[i].z - normals[i].z * halfWidth));
+    if (i === 0) ctx.moveTo(s.x, s.y);
+    else ctx.lineTo(s.x, s.y);
+  }
+  ctx.closePath();
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Centerline
+  if (showCenter) {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const s = toScreen(pts[i].x, -pts[i].z);
+      if (i === 0) ctx.moveTo(s.x, s.y);
+      else ctx.lineTo(s.x, s.y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Racing line
+  if (showRL && racingLineData) {
+    const wps = racingLineData.waypoints;
+    const speeds = racingLineData.targetSpeeds;
+    const maxSpeed = Math.max(...speeds);
+    const minSpeed = Math.min(...speeds);
+    const range = maxSpeed - minSpeed || 1;
+
+    if (showSpeeds) {
+      for (let i = 0; i < wps.length - 1; i++) {
+        const a = toScreen(wps[i].x, wps[i].z);
+        const b = toScreen(wps[i + 1].x, wps[i + 1].z);
+        const t = (speeds[i] - minSpeed) / range;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = speedColor(t);
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      }
+    } else {
+      ctx.beginPath();
+      for (let i = 0; i < wps.length; i++) {
+        const s = toScreen(wps[i].x, wps[i].z);
+        if (i === 0) ctx.moveTo(s.x, s.y);
+        else ctx.lineTo(s.x, s.y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = '#e10600';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    if (showWP) {
+      for (let i = 0; i < wps.length; i += 5) {
+        const s = toScreen(wps[i].x, wps[i].z);
+        ctx.fillStyle = 'rgba(255,255,255,0.4)';
+        ctx.fillRect(s.x - 1, s.y - 1, 2, 2);
+      }
+    }
+  }
+
+  // Barrier colliders from sim data
+  if (document.getElementById('showBarriers').checked && simData && simData.barriers) {
+    for (const side of ['left', 'right']) {
+      const pts2 = simData.barriers[side];
+      if (!pts2 || pts2.length < 2) continue;
+      ctx.beginPath();
+      for (let i = 0; i < pts2.length; i++) {
+        const s = toScreen(pts2[i].x, pts2[i].z);
+        if (i === 0) ctx.moveTo(s.x, s.y);
+        else ctx.lineTo(s.x, s.y);
+      }
+      ctx.strokeStyle = side === 'left' ? 'rgba(204,153,0,0.85)' : 'rgba(180,130,0,0.85)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+  }
+
+  // Braking distance markers
+  if (document.getElementById('showBrakingMarkers').checked && turnData) {
+    drawBrakingMarkers(pts, normals);
+  }
+
+  // Start/finish marker
+  if (pts.length > 1) {
+    const s = toScreen(pts[0].x, -pts[0].z);
+    ctx.fillStyle = '#e10600';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = '11px system-ui';
+    ctx.fillText('S/F', s.x + 8, s.y + 4);
+  }
+
+  // Sim car playback
+  drawSimCars();
+
+  // Speed legend
+  if (showRL && showSpeeds && racingLineData) {
+    const speeds = racingLineData.targetSpeeds;
+    const maxSpd = Math.max(...speeds) * 3.6;
+    const minSpd = Math.min(...speeds) * 3.6;
+    const lx = canvas.width - 140, ly = 20, lw = 120, lh = 14;
+    for (let i = 0; i < lw; i++) {
+      ctx.fillStyle = speedColor(i / lw);
+      ctx.fillRect(lx + i, ly, 1, lh);
+    }
+    ctx.fillStyle = '#aaa';
+    ctx.font = '10px system-ui';
+    ctx.fillText(`${minSpd.toFixed(0)}`, lx, ly + lh + 12);
+    ctx.fillText(`${maxSpd.toFixed(0)} km/h`, lx + lw - 40, ly + lh + 12);
+  }
+}
+
+function speedColor(t) {
+  if (t > 0.8) return 'rgb(0,255,255)';
+  if (t > 0.6) return 'rgb(50,255,0)';
+  if (t > 0.4) return 'rgb(255,255,0)';
+  if (t > 0.2) return 'rgb(255,128,0)';
+  return 'rgb(255,0,0)';
+}
+
+let turnData = null;
+
+function runoffColor(surface) {
+  switch (surface) {
+    case 'asphalt': return 'rgba(44,46,48,0.72)';
+    case 'gravel': return 'rgba(170,132,84,0.70)';
+    case 'turf': return 'rgba(26,132,42,0.68)';
+    case 'grass':
+    default: return 'rgba(38,92,35,0.55)';
+  }
+}
+
+function drawRunoffs() {
+  const order = { grass: 0, turf: 1, gravel: 2, asphalt: 3 };
+  const areas = [...runoffAreas].sort((a, b) => (order[a.surface] ?? 0) - (order[b.surface] ?? 0));
+
+  for (const area of areas) {
+    if (!area.polygon || area.polygon.length < 3) continue;
+    ctx.beginPath();
+    for (let i = 0; i < area.polygon.length; i++) {
+      const p = area.polygon[i];
+      const s = toScreen(p.x, p.z);
+      if (i === 0) ctx.moveTo(s.x, s.y);
+      else ctx.lineTo(s.x, s.y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = runoffColor(area.surface);
+    ctx.fill();
+    // No stroke to avoid visible seams between adjacent polygons
+  }
+}
+
+function detectTurns(trackPts, racingLine) {
+  // Use racing line waypoints (5m spacing, ~1100 pts) for turn detection —
+  // the raw GeoJSON track has only ~125 points which is too sparse.
+  // Markers are placed on the track centerline at fixed distances from
+  // the detected turn entry.
+  if (!racingLine) return null;
+
+  const wps = racingLine.waypoints;
+  const n = wps.length;
+
+  // Compute curvature on racing line
+  const curvature = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const prev = wps[(i - 1 + n) % n];
+    const curr = wps[i];
+    const next = wps[(i + 1) % n];
+    const dx1 = curr.x - prev.x, dz1 = curr.z - prev.z;
+    const dx2 = next.x - curr.x, dz2 = next.z - curr.z;
+    const len1 = Math.sqrt(dx1 * dx1 + dz1 * dz1) || 1;
+    const len2 = Math.sqrt(dx2 * dx2 + dz2 * dz2) || 1;
+    const cross = (dx1/len1) * (dz2/len2) - (dz1/len1) * (dx2/len2);
+    const seg = (len1 + len2) / 2;
+    curvature[i] = seg > 0.001 ? Math.abs(cross / seg) : 0;
+  }
+
+  // Smooth with 7-point window (at 5m spacing = 35m window)
+  const smooth = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (let j = -3; j <= 3; j++) sum += curvature[(i + j + n) % n];
+    smooth[i] = sum / 7;
+  }
+
+  // Cumulative distances on racing line
+  const cumDist = new Float64Array(n);
+  for (let i = 1; i < n; i++) {
+    const dx = wps[i].x - wps[i-1].x, dz = wps[i].z - wps[i-1].z;
+    cumDist[i] = cumDist[i-1] + Math.sqrt(dx * dx + dz * dz);
+  }
+
+  // Cumulative distances on track centerline
+  const tn = trackPts.length;
+  const trackCumDist = new Float64Array(tn);
+  for (let i = 1; i < tn; i++) {
+    const dx = trackPts[i].x - trackPts[i-1].x, dz = trackPts[i].z - trackPts[i-1].z;
+    trackCumDist[i] = trackCumDist[i-1] + Math.sqrt(dx * dx + dz * dz);
+  }
+
+  // Compute signed curvature to detect direction changes (chicanes)
+  const signedCurv = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const prev = wps[(i - 1 + n) % n];
+    const curr = wps[i];
+    const next = wps[(i + 1) % n];
+    const dx1 = curr.x - prev.x, dz1 = curr.z - prev.z;
+    const dx2 = next.x - curr.x, dz2 = next.z - curr.z;
+    const len1 = Math.sqrt(dx1 * dx1 + dz1 * dz1) || 1;
+    const len2 = Math.sqrt(dx2 * dx2 + dz2 * dz2) || 1;
+    const cross = (dx1/len1) * (dz2/len2) - (dz1/len1) * (dx2/len2);
+    const seg = (len1 + len2) / 2;
+    signedCurv[i] = seg > 0.001 ? cross / seg : 0;
+  }
+
+  // Smooth signed curvature
+  const smoothSigned = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    for (let j = -3; j <= 3; j++) sum += signedCurv[(i + j + n) % n];
+    smoothSigned[i] = sum / 7;
+  }
+
+  // Two-pass turn detection:
+  // 1. Use a high threshold for sharp corners and chicane apexes
+  // 2. Use cumulative heading change over a window to catch gentle sweepers
+
+  const sharpThreshold = 0.006;
+  const minGap = 30;
+  const turns = [];
+  let inTurn = false;
+  let lastTurnDist = -Infinity;
+  let lastSign = 0;
+  const skipEdge = 20;
+
+  // Compute cumulative heading change over a 100m window to detect sweepers
+  const windowPts = 20; // 20 * 5m = 100m window
+  const headingChange = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let totalChange = 0;
+    for (let j = 0; j < windowPts; j++) {
+      const a = (i + j) % n;
+      const b = (i + j + 1) % n;
+      const dx1 = wps[b].x - wps[a].x, dz1 = wps[b].z - wps[a].z;
+      const a2 = (i + j - 1 + n) % n;
+      const dx0 = wps[a].x - wps[a2].x, dz0 = wps[a].z - wps[a2].z;
+      const h0 = Math.atan2(dz0, dx0), h1 = Math.atan2(dz1, dx1);
+      let dh = h1 - h0;
+      if (dh > Math.PI) dh -= 2 * Math.PI;
+      if (dh < -Math.PI) dh += 2 * Math.PI;
+      totalChange += dh;
+    }
+    headingChange[i] = totalChange;
+  }
+
+  // A turn is: sharp curvature spike OR >15 degrees heading change over 100m
+  const sweeperThreshold = 15 * Math.PI / 180; // 15 degrees in radians
+
+  for (let i = skipEdge; i < n - skipEdge; i++) {
+    const mag = smooth[i];
+    const isSharp = mag > sharpThreshold;
+    const isSweeper = Math.abs(headingChange[i]) > sweeperThreshold && mag > 0.002;
+    const sign = smoothSigned[i] > 0 ? 1 : -1;
+
+    if (!inTurn) {
+      if (isSharp || isSweeper) {
+        if (cumDist[i] - lastTurnDist > minGap) {
+          turns.push({ rlIdx: i, dist: cumDist[i], x: wps[i].x, z: wps[i].z });
+          lastTurnDist = cumDist[i];
+          lastSign = sign;
+        }
+        inTurn = true;
+      }
+    } else {
+      // Direction change mid-corner = new turn (chicane)
+      if (mag > sharpThreshold && sign !== lastSign && cumDist[i] - lastTurnDist > minGap) {
+        turns.push({ rlIdx: i, dist: cumDist[i], x: wps[i].x, z: wps[i].z });
+        lastTurnDist = cumDist[i];
+        lastSign = sign;
+      }
+      // Exit turn when curvature drops AND heading change is small
+      if (mag < sharpThreshold * 0.4 && Math.abs(headingChange[i]) < sweeperThreshold * 0.5) {
+        inTurn = false;
+      }
+    }
+  }
+
+  // Map turn entries and braking markers onto track centerline
+  // Find closest track point for each racing line point
+  function closestTrackIdx(wx, wz) {
+    let best = 0, bestD = Infinity;
+    for (let i = 0; i < tn; i++) {
+      const dx = trackPts[i].x - wx, dz = (-trackPts[i].z) - wz;
+      const d = dx * dx + dz * dz;
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
+  // Walk backward along track centerline and interpolate exact position
+  function findTrackPosAtDistBefore(trackIdx, dist) {
+    let targetDist = trackCumDist[trackIdx] - dist;
+    const totalLen = trackCumDist[tn - 1];
+    if (targetDist < 0) targetDist += totalLen;
+
+    // Find the segment that contains targetDist
+    for (let i = 1; i < tn; i++) {
+      if (trackCumDist[i] >= targetDist) {
+        const segStart = trackCumDist[i - 1];
+        const segLen = trackCumDist[i] - segStart;
+        const t = segLen > 0 ? (targetDist - segStart) / segLen : 0;
+        return {
+          idx: i - 1,
+          x: trackPts[i-1].x + (trackPts[i].x - trackPts[i-1].x) * t,
+          z: trackPts[i-1].z + (trackPts[i].z - trackPts[i-1].z) * t
+        };
+      }
+    }
+    return { idx: 0, x: trackPts[0].x, z: trackPts[0].z };
+  }
+
+  // Get racing line speeds
+  const speeds = racingLine.targetSpeeds;
+
+  // Find apex (peak curvature) and braking point for each turn
+  for (const turn of turns) {
+    let peakCurv = 0, peakIdx = turn.rlIdx;
+    // Search forward from entry up to 200m
+    for (let i = turn.rlIdx; i < n && cumDist[i] - turn.dist < 200; i++) {
+      if (smooth[i] > peakCurv) {
+        peakCurv = smooth[i];
+        peakIdx = i;
+      }
+      if (smooth[i] < 0.001 && i > turn.rlIdx + 5) break;
+    }
+    turn.apexIdx = peakIdx;
+    turn.apexDist = cumDist[peakIdx];
+    turn.apexX = wps[peakIdx].x;
+    turn.apexZ = wps[peakIdx].z;
+
+    // Find braking point: scan forward toward the apex and find the first
+    // point where deceleration exceeds ~1.5G. This is where the driver
+    // hits the brakes hard, ignoring gentle speed changes from preceding corners.
+    let brakeIdx = turn.rlIdx;
+    const hardBrakeDecel = 15; // m/s² (~1.5G)
+    const searchStart = Math.max(0, peakIdx - 80); // start ~400m back
+    for (let i = searchStart; i < peakIdx; i++) {
+      const nextI = i + 1;
+      const segLen = cumDist[nextI] - cumDist[i];
+      if (segLen < 0.1) continue;
+      const decel = (speeds[nextI] - speeds[i]) / segLen * speeds[i];
+      if (decel < -hardBrakeDecel) {
+        brakeIdx = i;
+        break;
+      }
+    }
+    turn.brakeIdx = brakeIdx;
+    turn.brakeX = wps[brakeIdx].x;
+    turn.brakeZ = wps[brakeIdx].z;
+    turn.brakeDist = cumDist[brakeIdx];
+    turn.brakeSpeed = speeds[brakeIdx] * 3.6;
+    turn.apexSpeed = speeds[peakIdx] * 3.6;
+  }
+
+  // Build markers — measure from apex of the first turn in each cluster.
+  // Skip markers for turns whose apex is within 200m of a previous turn's apex.
+  const distances = [200, 150, 100, 50];
+  const colors = ['#8844ff', '#2266ff', '#ffaa00', '#ff3333'];
+  const labels = ['200', '150', '100', '50'];
+  const markers = [];
+  let lastMarkerApexDist = -Infinity;
+
+  for (let ti = 0; ti < turns.length; ti++) {
+    const turn = turns[ti];
+    const trackApexIdx = closestTrackIdx(turn.apexX, turn.apexZ);
+    const hasMarkers = turn.apexDist - lastMarkerApexDist > 200;
+
+    const turnMarkers = [];
+    if (hasMarkers) {
+      for (let di = 0; di < distances.length; di++) {
+        const pos = findTrackPosAtDistBefore(trackApexIdx, distances[di]);
+        turnMarkers.push({ pos, dist: distances[di], color: colors[di], label: labels[di] });
+      }
+      lastMarkerApexDist = turn.apexDist;
+    }
+    const trackBrakeIdx = closestTrackIdx(turn.brakeX, turn.brakeZ);
+    const brakeDist = turn.apexDist - turn.brakeDist;
+    markers.push({
+      turnIdx: ti + 1,
+      entryIdx: closestTrackIdx(turn.x, turn.z),
+      apexIdx: trackApexIdx,
+      brakeIdx: trackBrakeIdx,
+      brakeDistFromApex: brakeDist,
+      brakeSpeed: turn.brakeSpeed,
+      apexSpeed: turn.apexSpeed,
+      markers: turnMarkers
+    });
+  }
+
+  return { turns, markers };
+}
+
+function drawBrakingMarkers(pts, normals) {
+  if (!turnData) return;
+  const halfWidth = 7;
+
+  for (const turn of turnData.markers) {
+    // Draw apex indicator
+    const ap = pts[turn.apexIdx];
+    const an = normals[turn.apexIdx];
+    const aL = toScreen(ap.x + an.x * halfWidth, -(ap.z + an.z * halfWidth));
+    const aR = toScreen(ap.x - an.x * halfWidth, -(ap.z - an.z * halfWidth));
+    ctx.beginPath();
+    ctx.moveTo(aL.x, aL.y);
+    ctx.lineTo(aR.x, aR.y);
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Turn number label at apex
+    const as = toScreen(ap.x + an.x * (halfWidth + 6), -(ap.z + an.z * (halfWidth + 6)));
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 11px system-ui';
+    ctx.fillText(`T${turn.turnIdx}`, as.x - 6, as.y + 4);
+
+    // Draw braking point
+    if (turn.brakeIdx != null) {
+      const bp = pts[turn.brakeIdx];
+      const bn = normals[turn.brakeIdx];
+      const bL = toScreen(bp.x + bn.x * (halfWidth + 1), -(bp.z + bn.z * (halfWidth + 1)));
+      const bR = toScreen(bp.x - bn.x * (halfWidth + 1), -(bp.z - bn.z * (halfWidth + 1)));
+      ctx.beginPath();
+      ctx.moveTo(bL.x, bL.y);
+      ctx.lineTo(bR.x, bR.y);
+      ctx.strokeStyle = '#00ff88';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      const bs = toScreen(bp.x - bn.x * (halfWidth + 6), -(bp.z - bn.z * (halfWidth + 6)));
+      ctx.fillStyle = '#00ff88';
+      ctx.font = 'bold 9px system-ui';
+      ctx.fillText(`BRK ${turn.brakeDistFromApex.toFixed(0)}m`, bs.x - 16, bs.y + 3);
+    }
+
+    // Draw distance markers (interpolated positions)
+    for (const m of turn.markers) {
+      const mx = m.pos.x;
+      const mz = m.pos.z;
+      const mn = normals[m.pos.idx] || normals[0];
+      const mL = toScreen(mx + mn.x * halfWidth, -(mz + mn.z * halfWidth));
+      const mR = toScreen(mx - mn.x * halfWidth, -(mz - mn.z * halfWidth));
+
+      ctx.beginPath();
+      ctx.moveTo(mL.x, mL.y);
+      ctx.lineTo(mR.x, mR.y);
+      ctx.strokeStyle = m.color;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Label on the outside
+      const ls = toScreen(mx - mn.x * (halfWidth + 5), -(mz - mn.z * (halfWidth + 5)));
+      ctx.fillStyle = m.color;
+      ctx.font = '9px system-ui';
+      ctx.fillText(m.label, ls.x - 8, ls.y + 3);
+    }
+  }
+}
+
+function smoothTrackPoints(points) {
+  const n = points.length;
+  if (n < 3) return points;
+
+  // Subdivide twice (4x points)
+  let sub = [];
+  for (let i = 0; i < n; i++) {
+    const p1 = points[i], p2 = points[(i + 1) % n];
+    sub.push(p1);
+    sub.push({ x: (p1.x + p2.x) * 0.5, z: (p1.z + p2.z) * 0.5, y: (p1.y + p2.y) * 0.5 });
+  }
+  const sub2 = [];
+  for (let i = 0; i < sub.length; i++) {
+    const p1 = sub[i], p2 = sub[(i + 1) % sub.length];
+    sub2.push(p1);
+    sub2.push({ x: (p1.x + p2.x) * 0.5, z: (p1.z + p2.z) * 0.5, y: (p1.y + p2.y) * 0.5 });
+  }
+
+  // Smooth 4 iterations
+  let current = sub2;
+  for (let iter = 0; iter < 4; iter++) {
+    const next = [];
+    const len = current.length;
+    for (let i = 0; i < len; i++) {
+      const prev = current[(i - 1 + len) % len];
+      const curr = current[i];
+      const nxt = current[(i + 1) % len];
+      next.push({
+        x: curr.x * 0.5 + (prev.x + nxt.x) * 0.25,
+        z: curr.z * 0.5 + (prev.z + nxt.z) * 0.25,
+        y: curr.y * 0.5 + (prev.y + nxt.y) * 0.25
+      });
+    }
+    current = next;
+  }
+  return current;
+}
+
+async function loadTrack(trackId) {
+  info.textContent = `Loading ${trackId}...`;
+  try {
+    const [geoRes, rlRes] = await Promise.all([
+      fetch(`./circuits/${trackId}.geojson`),
+      fetch(`./circuits/${trackId}-optimized.json`)
+    ]);
+
+    const geojson = await geoRes.json();
+    const feature = geojson.features[0];
+    const targetLength = feature.properties.length;
+    const loader = new CircuitLoader();
+    trackData = loader.parseGeoJSON(geojson);
+    trackData.properties = trackData.properties || {};
+    trackData.properties.trackId = trackId;
+    const streetTracks = new Set(['jeddah', 'miami', 'monaco', 'baku', 'singapore', 'vegas']);
+    trackData.properties.trackType = trackData.properties.trackType || (streetTracks.has(trackId) ? 'street' : 'permanent');
+    const layout = await buildTrackLayoutForView(loader, trackData);
+    runoffAreas = layout.runoffAreas;
+
+    let lapTime = null;
+    if (rlRes.ok) {
+      const rlJson = await rlRes.json();
+      racingLineData = {
+        waypoints: rlJson.racingLine.waypoints,
+        targetSpeeds: rlJson.racingLine.targetSpeeds
+      };
+      lapTime = rlJson.performance?.optimizedLapTime;
+    } else {
+      racingLineData = null;
+    }
+
+    turnData = detectTurns(trackData.points, racingLineData);
+    fitToScreen(trackData.points.map(p => ({ x: p.x, z: -p.z })));
+    draw();
+
+    const name = feature.properties.Name || trackId;
+    const length = (targetLength / 1000).toFixed(2);
+    const wpCount = racingLineData ? racingLineData.waypoints.length : 0;
+    const lapStr = lapTime ? ` | Lap: ${lapTime.toFixed(3)}s` : '';
+    info.textContent = `${name} | ${length} km | ${trackData.points.length} track pts | ${wpCount} racing line pts | ${runoffAreas.length} runoffs${lapStr}`;
+  } catch (err) {
+    info.textContent = `Error: ${err.message}`;
+    console.error(err);
+  }
+}
+
+async function buildTrackLayoutForView(loader, parsedTrack) {
+  const sinkGroup = { add() {} };
+  return loader.buildTrackLayout(parsedTrack, sinkGroup);
+}
+
+// Controls
+trackSelect.addEventListener('change', () => loadTrack(trackSelect.value));
+document.querySelectorAll('#controls input').forEach(el =>
+  el.addEventListener('change', draw)
+);
+
+// Pan & zoom
+canvas.addEventListener('mousedown', e => {
+  dragging = true;
+  dragStart = { x: e.clientX, y: e.clientY };
+  panStart = { ...pan };
+});
+canvas.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  pan.x = panStart.x + (e.clientX - dragStart.x);
+  pan.y = panStart.y + (e.clientY - dragStart.y);
+  draw();
+});
+canvas.addEventListener('mouseup', () => dragging = false);
+canvas.addEventListener('mouseleave', () => dragging = false);
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const factor = e.deltaY > 0 ? 0.9 : 1.1;
+  const mx = e.clientX, my = e.clientY - 44;
+  pan.x = mx - (mx - pan.x) * factor;
+  pan.y = my - (my - pan.y) * factor;
+  zoom *= factor;
+  draw();
+}, { passive: false });
+
+// === Simulation Playback ===
+let simData = null;
+let simFrame = 0;
+let simPlaying = false;
+let simAnimId = null;
+
+const runSimBtn = document.getElementById('runSim');
+const playbackSlider = document.getElementById('playback');
+const playbackInfo = document.getElementById('playbackInfo');
+const playPauseBtn = document.getElementById('playPause');
+
+runSimBtn.addEventListener('click', async () => {
+  const trackId = trackSelect.value;
+  runSimBtn.textContent = 'Running...';
+  runSimBtn.disabled = true;
+
+  try {
+    const res = await fetch(`/api/run-sim?track=${trackId}`);
+    if (!res.ok) throw new Error('Sim server not running. Run: node track-view-server.js');
+    simData = await res.json();
+    simFrame = 0;
+    playbackSlider.max = simData.telemetry.length - 1;
+    playbackSlider.value = 0;
+    playbackSlider.style.display = '';
+    playPauseBtn.style.display = '';
+    document.getElementById('playSpeed').style.display = '';
+    updatePlaybackInfo();
+    draw();
+  } catch (err) {
+    // Fallback: try loading from a pre-saved file
+    try {
+      const res2 = await fetch(`./sim-results/${trackId}-trace.json`);
+      if (res2.ok) {
+        simData = await res2.json();
+        simFrame = 0;
+        playbackSlider.max = simData.telemetry.length - 1;
+        playbackSlider.value = 0;
+        playbackSlider.style.display = '';
+        playPauseBtn.style.display = '';
+        document.getElementById('playSpeed').style.display = '';
+        updatePlaybackInfo();
+        draw();
+      } else {
+        alert('Run a headless sim first:\nnode headless.js --track ' + trackId + ' --aiCount 1 --maxLaps 2 --output sim-results/' + trackId + '-trace.json');
+      }
+    } catch (e2) {
+      alert('Run a headless sim first:\nnode headless.js --track ' + trackId + ' --aiCount 1 --maxLaps 2 --output sim-results/' + trackId + '-trace.json');
+    }
+  }
+  runSimBtn.textContent = 'Run Sim';
+  runSimBtn.disabled = false;
+});
+
+playbackSlider.addEventListener('input', () => {
+  simFrame = parseInt(playbackSlider.value);
+  updatePlaybackInfo();
+  draw();
+});
+
+playPauseBtn.addEventListener('click', () => {
+  simPlaying = !simPlaying;
+  playPauseBtn.textContent = simPlaying ? 'Pause' : 'Play';
+  if (simPlaying) animatePlayback();
+});
+
+let simAccum = 0;
+function animatePlayback() {
+  if (!simPlaying || !simData) return;
+  const speed = parseFloat(document.getElementById('playSpeed').value);
+  simAccum += speed;
+  const steps = Math.floor(simAccum);
+  simAccum -= steps;
+  simFrame += steps;
+  if (simFrame >= simData.telemetry.length) {
+    simFrame = 0;
+  }
+  playbackSlider.value = simFrame;
+  updatePlaybackInfo();
+  draw();
+  simAnimId = requestAnimationFrame(animatePlayback);
+}
+
+function updatePlaybackInfo() {
+  if (!simData || !simData.telemetry[simFrame]) return;
+  const snap = simData.telemetry[simFrame];
+  const car = snap.cars[0];
+  if (car) {
+    const d = car.debug;
+    if (d) {
+      playbackInfo.textContent =
+        `t=${snap.time.toFixed(1)}s ${car.driver} ${car.speed.toFixed(0)}km/h ` +
+        `wp ${car.waypoint} tgt ${(d.targetSpeed * 3.6).toFixed(0)}km/h ` +
+        `thr ${d.throttle.toFixed(2)} brk ${d.brake.toFixed(2)} steer ${d.steer.toFixed(2)} ` +
+        `dev ${d.deviation.toFixed(1)}m wall ${d.nearestBarrierDist.toFixed(1)}m ` +
+        `curv ${d.curvature.toFixed(4)} ${d.cornerType || '-'}/${d.cornerPhase || '-'}`;
+    } else {
+      playbackInfo.textContent = `t=${snap.time.toFixed(1)}s  ${car.driver} ${car.speed.toFixed(0)}km/h  lap ${car.lap}`;
+    }
+  }
+}
+
+function drawSimCars() {
+  if (!simData || !simData.telemetry[simFrame]) return;
+  const snap = simData.telemetry[simFrame];
+
+  const driverColors = [
+    '#e10600','#00d2be','#ff8700','#0090ff','#006f62',
+    '#2b4562','#b6babd','#52e252','#27f4d2','#ff87bc'
+  ];
+
+  for (let ci = 0; ci < snap.cars.length; ci++) {
+    const car = snap.cars[ci];
+    const s = toScreen(car.x, car.z);
+    const color = driverColors[ci % driverColors.length];
+
+    // Draw trail (last ~100 frames), highlight off-track sections
+    let trailStart = Math.max(0, simFrame - 100);
+    // First pass: draw base trail
+    ctx.beginPath();
+    let first = true;
+    for (let f = trailStart; f <= simFrame; f++) {
+      const fc = simData.telemetry[f]?.cars[ci];
+      if (!fc) continue;
+      const ts = toScreen(fc.x, fc.z);
+      if (first) { ctx.moveTo(ts.x, ts.y); first = false; }
+      else ctx.lineTo(ts.x, ts.y);
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.5;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Second pass: draw off-track markers
+    for (let f = trailStart; f <= simFrame; f++) {
+      const fc = simData.telemetry[f]?.cars[ci];
+      if (!fc || fc.surface === 'asphalt') continue;
+      const ts = toScreen(fc.x, fc.z);
+      const surfColor = fc.surface === 'kerb' ? '#ffff00' :
+                         fc.surface === 'grass' ? '#00cc00' :
+                         fc.surface === 'gravel' ? '#cc8844' : '#ff00ff';
+      ctx.beginPath();
+      ctx.arc(ts.x, ts.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = surfColor;
+      ctx.globalAlpha = 0.8;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Draw car dot
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Label with speed
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px system-ui';
+    ctx.fillText(`${car.driver} ${car.speed.toFixed(0)}`, s.x + 8, s.y + 4);
+
+    // Also show target waypoint position (where racing line says car should be)
+    if (car.wpX && car.wpZ) {
+      const ws = toScreen(car.wpX, car.wpZ);
+      ctx.beginPath();
+      ctx.arc(ws.x, ws.y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      ctx.fill();
+      // Line from car to waypoint target
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(ws.x, ws.y);
+      ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    if (car.debug?.lookahead) {
+      const ls = toScreen(car.debug.lookahead.steerX, car.debug.lookahead.steerZ);
+      ctx.beginPath();
+      ctx.arc(ls.x, ls.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#00ffff';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(ls.x, ls.y);
+      ctx.strokeStyle = 'rgba(0,255,255,0.35)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  // Draw incident markers (wall hits, rescues) that have occurred up to current frame
+  const currentTime = snap.time;
+
+  // Wall hits — orange X
+  for (const r of simData.results) {
+    for (const hit of r.wallHitDetails || []) {
+      if (hit.time > currentTime) continue;
+      const hs = toScreen(hit.x, hit.z);
+      const age = currentTime - hit.time;
+      const alpha = age < 5 ? 1 : Math.max(0.25, 1 - (age - 5) / 30);
+      const size = age < 2 ? 8 : 5;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = '#ff8800';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(hs.x - size, hs.y - size);
+      ctx.lineTo(hs.x + size, hs.y + size);
+      ctx.moveTo(hs.x + size, hs.y - size);
+      ctx.lineTo(hs.x - size, hs.y + size);
+      ctx.stroke();
+      if (age < 5) {
+        ctx.fillStyle = '#ff8800';
+        ctx.font = '9px system-ui';
+        ctx.fillText(`${hit.speed.toFixed(0)}km/h`, hs.x + size + 3, hs.y + 3);
+      }
+      ctx.restore();
+    }
+
+    // Rescues — red circle with R
+    for (const rescue of r.rescueDetails || []) {
+      if (rescue.time > currentTime) continue;
+      const rs = toScreen(rescue.x, rescue.z);
+      const age = currentTime - rescue.time;
+      const alpha = age < 5 ? 1 : Math.max(0.25, 1 - (age - 5) / 30);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.arc(rs.x, rs.y, 7, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ff0000';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = '#ff0000';
+      ctx.font = 'bold 9px system-ui';
+      ctx.fillText('R', rs.x - 3, rs.y + 3);
+      ctx.restore();
+    }
+
+    // Car collisions — yellow diamond
+    for (const col of r.carCollisionDetails || []) {
+      if (col.time > currentTime) continue;
+      const cs = toScreen(col.x, col.z);
+      const age = currentTime - col.time;
+      const alpha = age < 5 ? 1 : Math.max(0.25, 1 - (age - 5) / 30);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(cs.x, cs.y - 7);
+      ctx.lineTo(cs.x + 7, cs.y);
+      ctx.lineTo(cs.x, cs.y + 7);
+      ctx.lineTo(cs.x - 7, cs.y);
+      ctx.closePath();
+      ctx.strokeStyle = '#ffff00';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      if (age < 5) {
+        ctx.fillStyle = '#ffff00';
+        ctx.font = '9px system-ui';
+        ctx.fillText(`${col.speed.toFixed(0)}km/h`, cs.x + 9, cs.y + 3);
+      }
+      ctx.restore();
+    }
+  }
+}
+
+window.addEventListener('resize', resize);
+resize();
+loadTrack('monza');
+</script>
+</body>
+</html>

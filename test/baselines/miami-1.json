@@ -1,0 +1,31 @@
+{
+  "node": "v25.9.0",
+  "config": {
+    "id": "miami-1",
+    "track": "miami",
+    "aiCount": 1,
+    "maxLaps": 2
+  },
+  "digest": {
+    "frames": 13463,
+    "duration": 224.38,
+    "events": {
+      "fastest_lap": 1
+    },
+    "cars": [
+      {
+        "position": 1,
+        "driver": "LVO",
+        "laps": 2,
+        "bestLap": 110.317,
+        "maxSpeed": 333.02,
+        "totalDistance": 10645.3,
+        "wallHits": 0,
+        "rescues": 0,
+        "carCollisions": 0,
+        "damage": 0,
+        "dnf": false
+      }
+    ]
+  }
+}

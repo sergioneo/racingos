@@ -1,0 +1,58 @@
+{
+  "node": "v25.9.0",
+  "config": {
+    "id": "miami-3",
+    "track": "miami",
+    "aiCount": 3,
+    "maxLaps": 2
+  },
+  "digest": {
+    "frames": 13732,
+    "duration": 228.87,
+    "events": {
+      "wall_collision": 1,
+      "fastest_lap": 3
+    },
+    "cars": [
+      {
+        "position": 1,
+        "driver": "LVO",
+        "laps": 2,
+        "bestLap": 110.917,
+        "maxSpeed": 333.01,
+        "totalDistance": 10846.9,
+        "wallHits": 1,
+        "rescues": 0,
+        "carCollisions": 0,
+        "damage": 0,
+        "dnf": false
+      },
+      {
+        "position": 2,
+        "driver": "MSI",
+        "laps": 2,
+        "bestLap": 112.35,
+        "maxSpeed": 332.96,
+        "totalDistance": 10750.6,
+        "wallHits": 0,
+        "rescues": 0,
+        "carCollisions": 0,
+        "damage": 0,
+        "dnf": false
+      },
+      {
+        "position": 3,
+        "driver": "ECR",
+        "laps": 2,
+        "bestLap": 113.833,
+        "maxSpeed": 330.92,
+        "totalDistance": 10647.1,
+        "wallHits": 0,
+        "rescues": 0,
+        "carCollisions": 0,
+        "damage": 0,
+        "dnf": false
+      }
+    ]
+  }
+}

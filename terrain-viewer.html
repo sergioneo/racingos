@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Terrain Viewer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #09090f; overflow: hidden; font-family: ui-monospace, monospace; color: #ccd; }
+canvas { display: block; }
+
+#ui {
+  position: fixed; top: 10px; left: 10px;
+  display: flex; flex-direction: column; gap: 5px;
+  z-index: 10;
+}
+select, button {
+  padding: 5px 10px; font: 12px ui-monospace, monospace;
+  background: rgba(8,10,24,0.88); color: #bbc;
+  border: 1px solid rgba(80,100,160,0.45); border-radius: 4px; cursor: pointer;
+}
+select:hover, button:hover { border-color: rgba(120,150,220,0.7); }
+button.on { border-color: #48a; color: #8cf; }
+
+#tip {
+  position: fixed; bottom: 10px; left: 10px;
+  font-size: 11px; color: rgba(180,190,220,0.55); line-height: 1.7;
+}
+#hover {
+  position: fixed; top: 10px; right: 10px;
+  font-size: 12px; color: #aac; background: rgba(8,10,24,0.85);
+  padding: 8px 12px; border: 1px solid rgba(80,100,160,0.35); border-radius: 4px;
+  min-width: 200px; display: none;
+}
+#pin {
+  position: fixed; top: 90px; right: 10px;
+  font-size: 12px; color: #fc8; background: rgba(8,10,24,0.85);
+  padding: 8px 12px; border: 1px solid rgba(200,140,40,0.45); border-radius: 4px;
+  min-width: 200px; display: none;
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+  <select id="trackSel">
+    <option value="austin">Austin</option>
+    <option value="bahrain">Bahrain</option>
+    <option value="baku">Baku</option>
+    <option value="barcelona" selected>Barcelona</option>
+    <option value="budapest">Budapest</option>
+    <option value="imola">Imola</option>
+    <option value="jeddah">Jeddah</option>
+    <option value="lusail">Lusail</option>
+    <option value="melbourne">Melbourne</option>
+    <option value="mexico">Mexico</option>
+    <option value="miami">Miami</option>
+    <option value="monaco">Monaco</option>
+    <option value="montreal">Montreal</option>
+    <option value="monza">Monza</option>
+    <option value="saopaulo">Sao Paulo</option>
+    <option value="shanghai">Shanghai</option>
+    <option value="silverstone">Silverstone</option>
+    <option value="singapore">Singapore</option>
+    <option value="spa">Spa</option>
+    <option value="spielberg">Spielberg</option>
+    <option value="suzuka">Suzuka</option>
+    <option value="vegas">Vegas</option>
+    <option value="yasmarina">Yas Marina</option>
+    <option value="zandvoort">Zandvoort</option>
+  </select>
+  <button id="btnTop">Top view</button>
+  <button id="btnTrack" class="on">Track ON</button>
+  <button id="btnWire">Wireframe</button>
+  <button id="btnFlat">Flat ref</button>
+  <button id="btnOverlay" class="on">Overlay ON</button>
+  <button id="btnClearPins">Clear pins</button>
+</div>
+
+<div id="hover"></div>
+<div id="pin"></div>
+
+<div id="tip">
+  Drag — orbit &nbsp;|&nbsp; Scroll — zoom &nbsp;|&nbsp; ⌘-drag — pan &nbsp;|&nbsp; Click — pin elevation
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.176.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.176.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ── Renderer / scene / camera ────────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0b14);
+scene.fog = new THREE.FogExp2(0x0a0b14, 0.00018);
+
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 1, 25000);
+camera.position.set(0, 1500, 1200);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping  = true;
+controls.dampingFactor  = 0.08;
+controls.screenSpacePanning = true;
+controls.minDistance    = 10;
+controls.maxDistance    = 10000;
+controls.maxPolarAngle  = Math.PI * 0.52;
+controls.target.set(0, 0, 0);
+controls.update();
+
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ── Lighting ──────────────────────────────────────────────────────────────────
+scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+const sun = new THREE.DirectionalLight(0xfff0d0, 1.3);
+sun.position.set(1000, 1800, 800);
+scene.add(sun);
+const fillLight = new THREE.DirectionalLight(0x6080ff, 0.25);
+fillLight.position.set(-400, 600, -500);
+scene.add(fillLight);
+
+// ── Elevation colour ramp ─────────────────────────────────────────────────────
+const RAMP = [
+  [0.00, 0.05, 0.35, 0.12],   // dark forest green  (flat)
+  [0.12, 0.18, 0.72, 0.22],   // vivid green
+  [0.25, 0.75, 0.82, 0.25],   // cyan-lime           (low rise)
+  [0.38, 0.92, 0.85, 0.20],   // bright teal
+  [0.50, 0.95, 0.85, 0.10],   // yellow-green        (mid)
+  [0.62, 0.95, 0.72, 0.05],   // gold-yellow
+  [0.74, 0.90, 0.45, 0.05],   // amber               (high)
+  [0.86, 0.80, 0.20, 0.05],   // orange
+  [1.00, 0.90, 0.10, 0.10],   // near-white cream    (peak)
+];
+
+function elevColor(y, maxY) {
+  const t = Math.min(1, Math.max(0, y / (maxY || 1)));
+  let i = 0;
+  while (i < RAMP.length - 2 && RAMP[i + 1][0] < t) i++;
+  const [t0, r0, g0, b0] = RAMP[i];
+  const [t1, r1, g1, b1] = RAMP[i + 1];
+  const f = (t - t0) / (t1 - t0 || 1);
+  return [r0 + (r1 - r0) * f, g0 + (g1 - g0) * f, b0 + (b1 - b0) * f];
+}
+
+// ── GPS → sim transform (mirrors circuit-loader.js) ───────────────────────────
+// Returns { pts, minElev, scale } so sim Y can be inverted to real-world metres.
+// real_elev = sim_y / (scale * 0.4) + minElev
+function buildSimPoints(coords, targetLength) {
+  const R = 6371000, rad = Math.PI / 180;
+  const rLon = coords[0][0], rLat = coords[0][1];
+
+  const raw = coords.map(([lon, lat, e = 0]) => ({
+    x: R * (lon - rLon) * rad * Math.cos(rLat * rad),
+    z: R * (lat - rLat) * rad,
+    e,
+  }));
+
+  let mnX = Infinity, mxX = -Infinity, mnZ = Infinity, mxZ = -Infinity, mnE = Infinity;
+  for (const p of raw) {
+    if (p.x < mnX) mnX = p.x;  if (p.x > mxX) mxX = p.x;
+    if (p.z < mnZ) mnZ = p.z;  if (p.z > mxZ) mxZ = p.z;
+    if (p.e < mnE) mnE = p.e;
+  }
+  const cx = (mnX + mxX) / 2, cz = (mnZ + mxZ) / 2;
+
+  let len = 0;
+  for (let i = 0; i < raw.length - 1; i++) {
+    const dx = raw[i+1].x - raw[i].x, dz = raw[i+1].z - raw[i].z;
+    len += Math.sqrt(dx*dx + dz*dz);
+  }
+  const sc = targetLength / len;
+
+  const pts = raw.map(p => ({
+    x:  (p.x - cx) * sc,
+    z: -((p.z - cz) * sc),
+    y:  (p.e - mnE) * sc * 0.4,
+  }));
+  return { pts, minElev: mnE, scale: sc };
+}
+
+// ── Build track ribbon geometry ───────────────────────────────────────────────
+// heightFn(x, z) → terrain Y in the same coordinate system as terrain.json.
+// When provided each edge point samples the terrain surface directly, so the
+// ribbon always sits above terrain regardless of the GeoJSON elevation baseline.
+function buildTrackRibbon(simPts, halfW, heightFn = null) {
+  const LIFT = 1.2; // metres above terrain surface
+  const n = simPts.length;
+  const leftPts  = [];
+  const rightPts = [];
+
+  for (let i = 0; i < n; i++) {
+    const prev = simPts[(i - 1 + n) % n];
+    const next = simPts[(i + 1) % n];
+    const dx = next.x - prev.x, dz = next.z - prev.z;
+    const len = Math.sqrt(dx*dx + dz*dz) || 1;
+    const px = -dz / len * halfW;
+    const pz =  dx / len * halfW;
+
+    const lx = simPts[i].x + px, lz = simPts[i].z + pz;
+    const rx = simPts[i].x - px, rz = simPts[i].z - pz;
+    const ly = (heightFn ? heightFn(lx, lz) : simPts[i].y) + LIFT;
+    const ry = (heightFn ? heightFn(rx, rz) : simPts[i].y) + LIFT;
+
+    leftPts.push( new THREE.Vector3(lx, ly, lz));
+    rightPts.push(new THREE.Vector3(rx, ry, rz));
+  }
+
+  // Close the loop
+  leftPts.push(leftPts[0].clone());
+  rightPts.push(rightPts[0].clone());
+
+  const group = new THREE.Group();
+
+  // Left and right edge lines
+  const edgeMat = new THREE.LineBasicMaterial({ color: 0xffffff, opacity: 0.9, transparent: true });
+  group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(leftPts),  edgeMat));
+  group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rightPts), edgeMat));
+
+  // Filled ribbon — interleaved left/right verts, n×2 quad strip
+  const verts = [];
+  for (let i = 0; i <= n; i++) {
+    const l = leftPts[i], r = rightPts[i];
+    verts.push(l.x, l.y, l.z);
+    verts.push(r.x, r.y, r.z);
+  }
+  const idx = [];
+  for (let i = 0; i < n; i++) {
+    const a = i*2, b = i*2+1, c = i*2+2, d = i*2+3;
+    idx.push(a, b, c,  b, d, c);
+  }
+  const fillGeo = new THREE.BufferGeometry();
+  fillGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
+  fillGeo.setIndex(idx);
+  fillGeo.computeVertexNormals();
+  group.add(new THREE.Mesh(fillGeo, new THREE.MeshBasicMaterial({
+    color: 0x888888, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false,
+  })));
+
+  return group;
+}
+
+// ── Scene objects ──────────────────────────────────────────────────────────────
+let terrainMesh = null, trackGroup = null, flatRef = null, overlayGroup = null;
+let showTrack = true, wireframe = false, showFlat = false, showOverlay = true;
+let simToRealScale = 1, simMinElev = 0; // set on each track load, used by pins
+let _hmGetAt = () => 0; // updated each load; used by async overlay builder
+
+// ── Surface palette for runoff overlay ────────────────────────────────────────
+const SURFACE_COLORS = {
+  grass:          { hex: 0x267320, opacity: 0.62 },
+  turf:           { hex: 0x3ad048, opacity: 0.62 },
+  gravel:         { hex: 0xaa8452, opacity: 0.68 },
+  asphalt:        { hex: 0x32343a, opacity: 0.72 },
+  painted_runoff: { hex: 0x4a9050, opacity: 0.62 },
+};
+
+async function buildOverlay(trackId, gd) {
+  disposeGroup(overlayGroup);
+  overlayGroup = null;
+
+  let CircuitLoader;
+  try {
+    ({ CircuitLoader } = await import('./circuit-loader.js'));
+  } catch (e) {
+    console.warn('[overlay] CircuitLoader import failed:', e);
+    return;
+  }
+
+  const loader     = new CircuitLoader();
+  const trackData  = loader.parseGeoJSON(gd);
+  trackData.properties.trackId = trackId; // so _loadOptimizedSpeedProfile finds the file
+  const layout = await loader.buildTrackLayout(trackData, { add() {} });
+  const { runoffAreas, barrierColliders } = layout;
+
+  overlayGroup         = new THREE.Group();
+  overlayGroup.visible = showOverlay;
+
+  // Runoff surface meshes
+  for (const area of runoffAreas) {
+    const poly = area.polygon;
+    if (!poly || poly.length < 3) continue;
+    const { hex, opacity } = SURFACE_COLORS[area.surface] ?? { hex: 0x888888, opacity: 0.55 };
+
+    // Earcut triangulation via THREE.ShapeUtils
+    const pts2d = poly.map(p => ({ x: p.x, y: p.z }));
+    let tris;
+    try { tris = THREE.ShapeUtils.triangulateShape(pts2d, []); }
+    catch (e) { continue; }
+    if (!tris.length) continue;
+
+    const verts = new Float32Array(poly.length * 3);
+    for (let i = 0; i < poly.length; i++) {
+      verts[i*3]   = poly[i].x;
+      verts[i*3+1] = _hmGetAt(poly[i].x, poly[i].z) + 0.35;
+      verts[i*3+2] = poly[i].z;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    geo.setIndex(tris.flat());
+    geo.computeVertexNormals();
+
+    overlayGroup.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      color: hex, transparent: true, opacity,
+      side: THREE.DoubleSide, depthWrite: false,
+    })));
+  }
+
+  // Barrier lines — left orange, right red
+  const addBarrierLine = (pts, color) => {
+    if (!pts?.length) return;
+    const v3 = pts.map(p => new THREE.Vector3(p.x, _hmGetAt(p.x, p.z) + 1.0, p.z));
+    overlayGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(v3),
+      new THREE.LineBasicMaterial({ color })
+    ));
+  };
+  addBarrierLine(barrierColliders.left,  0xff8800);
+  addBarrierLine(barrierColliders.right, 0xff2200);
+
+  scene.add(overlayGroup);
+  console.log(`[overlay] ${trackId}: ${runoffAreas.length} runoff areas, ${barrierColliders.left.length + barrierColliders.right.length} barrier pts`);
+}
+
+function disposeGroup(g) {
+  if (!g) return;
+  scene.remove(g);
+  g.traverse(obj => {
+    if (obj.geometry) obj.geometry.dispose();
+    if (obj.material) [].concat(obj.material).forEach(m => m.dispose());
+  });
+}
+
+async function loadTrack(trackId) {
+  disposeGroup(terrainMesh); terrainMesh = null;
+  disposeGroup(trackGroup);  trackGroup  = null;
+  disposeGroup(flatRef);     flatRef     = null;
+  disposeGroup(overlayGroup); overlayGroup = null;
+  _hmGetAt = () => 0;
+  clearAllPins();
+
+  const [td, gd] = await Promise.all([
+    fetch(`/environments/${trackId}.terrain.json`).then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch(`/circuits/${trackId}.geojson`).then(r => r.json()),
+  ]);
+
+  const mainCoords = gd.features[0].geometry.coordinates;
+  const props      = gd.features[0].properties;
+  const { pts: simPts, minElev, scale } = buildSimPoints(mainCoords, props.length);
+  const halfW = (props.width || 14) / 2;
+
+  simMinElev    = minElev;
+  simToRealScale = scale;
+
+  // ── Track ribbon ────────────────────────────────────────────────────────────
+  trackGroup = buildTrackRibbon(simPts, halfW);
+  trackGroup.visible = showTrack;
+  scene.add(trackGroup);
+
+  // ── Terrain mesh ────────────────────────────────────────────────────────────
+  if (td) {
+    const { origin, spacing, cols, rows, data } = td;
+    const maxY = Math.max(...data.filter(v => v > 0), 1);
+
+    // Bilinear interpolation — same as TerrainHeightmap.getAt() in terrain.js
+    // Also exposed as _hmGetAt for the async overlay builder.
+    function hmGetAt(x, z) {
+      const col = (x - origin.x) / spacing;
+      const row = (z - origin.z) / spacing;
+      const c0 = Math.floor(col), c1 = Math.min(c0 + 1, cols - 1);
+      const r0 = Math.floor(row), r1 = Math.min(r0 + 1, rows - 1);
+      if (c0 < 0 || r0 < 0 || c0 >= cols || r0 >= rows) return 0;
+      const tc = col - c0, tr = row - r0;
+      const v00 = data[r0*cols+c0], v10 = data[r0*cols+c1];
+      const v01 = data[r1*cols+c0], v11 = data[r1*cols+c1];
+      return v00*(1-tc)*(1-tr) + v10*tc*(1-tr) + v01*(1-tc)*tr + v11*tc*tr;
+    }
+
+    // Render at RENDER_STEP spacing using bilinear interpolation — eliminates grid squares
+    const RENDER_STEP = 10;
+    const rx0 = origin.x, rz0 = origin.z;
+    const rx1 = origin.x + (cols - 1) * spacing;
+    const rz1 = origin.z + (rows - 1) * spacing;
+    const rcols = Math.floor((rx1 - rx0) / RENDER_STEP) + 1;
+    const rrows = Math.floor((rz1 - rz0) / RENDER_STEP) + 1;
+
+    const verts  = new Float32Array(rcols * rrows * 3);
+    const colBuf = new Float32Array(rcols * rrows * 3);
+
+    for (let rrow = 0; rrow < rrows; rrow++) {
+      for (let rcol = 0; rcol < rcols; rcol++) {
+        const i = rrow * rcols + rcol;
+        const wx = rx0 + rcol * RENDER_STEP;
+        const wz = rz0 + rrow * RENDER_STEP;
+        const y  = hmGetAt(wx, wz);
+        verts[i*3]   = wx;
+        verts[i*3+1] = y;
+        verts[i*3+2] = wz;
+        const [r, g, b] = elevColor(y, maxY);
+        colBuf[i*3] = r;  colBuf[i*3+1] = g;  colBuf[i*3+2] = b;
+      }
+    }
+
+    const idx = [];
+    for (let rrow = 0; rrow < rrows - 1; rrow++) {
+      for (let rcol = 0; rcol < rcols - 1; rcol++) {
+        const tl = rrow * rcols + rcol, tr = tl + 1;
+        const bl = (rrow+1) * rcols + rcol, br = bl + 1;
+        idx.push(tl, bl, tr,  bl, br, tr);
+      }
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(verts,  3));
+    geo.setAttribute('color',    new THREE.BufferAttribute(colBuf, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+
+    terrainMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, wireframe }));
+    scene.add(terrainMesh);
+
+    _hmGetAt = hmGetAt; // expose for async overlay builder
+
+    // Rebuild ribbon using terrain heightmap so it stays above the surface.
+    // The edge points (±halfW ≤ 15 m) fall inside the blend-inner zone, so
+    // hmGetAt there returns the track's own elevation — just in the same
+    // coordinate system as the terrain.json, which eliminates the baseline mismatch.
+    disposeGroup(trackGroup);
+    trackGroup = buildTrackRibbon(simPts, halfW, hmGetAt);
+    trackGroup.visible = showTrack;
+    scene.add(trackGroup);
+
+    controls.target.set(0, simPts.reduce((s, p) => s + p.y, 0) / simPts.length, 0);
+    controls.update();
+
+    document.getElementById('tip').innerHTML =
+      `<b>${trackId}</b> &nbsp;·&nbsp; data ${cols}×${rows} @ ${spacing} m &nbsp;·&nbsp; `
+    + `rendered @ ${RENDER_STEP} m &nbsp;·&nbsp; `
+    + `Y 0 – ${maxY.toFixed(1)} m &nbsp;·&nbsp; drag orbit · scroll zoom · ⌘-drag pan · click probe`;
+  } else {
+    const geo = new THREE.PlaneGeometry(5000, 5000);
+    geo.rotateX(-Math.PI / 2);
+    terrainMesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0x2a3d1a }));
+    scene.add(terrainMesh);
+    document.getElementById('tip').innerHTML =
+      `<b>${trackId}</b> — no terrain file &nbsp;·&nbsp; run <code>node generate-terrain.js ${trackId}</code>`;
+  }
+
+  // Flat reference grid
+  const fgeo = new THREE.PlaneGeometry(5000, 5000, 20, 20);
+  fgeo.rotateX(-Math.PI / 2);
+  flatRef = new THREE.Mesh(fgeo, new THREE.MeshBasicMaterial({
+    color: 0x334422, wireframe: true, transparent: true, opacity: 0.18,
+  }));
+  flatRef.position.y = -0.2;
+  flatRef.visible = showFlat;
+  scene.add(flatRef);
+
+  // Build runoff + barrier overlay asynchronously (non-blocking)
+  buildOverlay(trackId, gd).catch(e => console.warn('[overlay] build failed:', e));
+}
+
+// ── Click-to-pin elevation probe ──────────────────────────────────────────────
+const pinEl  = document.getElementById('pin');
+const SPIKE  = 30;
+const pins   = []; // { group, simY, realElev, x, z }
+
+const PIN_COLORS = [0xffaa00, 0x00cfff, 0xff4488, 0x44ff88, 0xff6600, 0xcc44ff];
+
+function simYToRealElev(simY) {
+  // Invert: simY = (realElev - minElev) * scale * 0.4
+  return simY / (simToRealScale * 0.4) + simMinElev;
+}
+
+function rebuildPinPanel() {
+  if (!pins.length) { pinEl.style.display = 'none'; return; }
+  pinEl.style.display = 'block';
+  pinEl.innerHTML = pins.map((pin, i) => {
+    const hex = '#' + PIN_COLORS[i % PIN_COLORS.length].toString(16).padStart(6, '0');
+    return `<span style="color:${hex}">● ${i + 1}</span> &nbsp;`
+      + `x ${pin.x.toFixed(0)} &nbsp; z ${pin.z.toFixed(0)}<br>`
+      + `&nbsp;&nbsp;&nbsp;&nbsp;sim <b>${pin.simY.toFixed(2)} m</b> &nbsp;·&nbsp; `
+      + `real <b>${pin.realElev.toFixed(1)} m asl</b>`;
+  }).join('<br>');
+}
+
+function dropPin(p) {
+  const idx   = pins.length;
+  const color = PIN_COLORS[idx % PIN_COLORS.length];
+  const group = new THREE.Group();
+
+  const spikeGeo = new THREE.CylinderGeometry(0.4, 0.4, SPIKE, 6);
+  const spike    = new THREE.Mesh(spikeGeo, new THREE.MeshBasicMaterial({ color }));
+  spike.position.set(p.x, p.y + SPIKE / 2, p.z);
+  group.add(spike);
+
+  const ball = new THREE.Mesh(
+    new THREE.SphereGeometry(2.5, 8, 6),
+    new THREE.MeshBasicMaterial({ color })
+  );
+  ball.position.set(p.x, p.y + SPIKE, p.z);
+  group.add(ball);
+
+  scene.add(group);
+
+  pins.push({
+    group,
+    simY:     p.y,
+    realElev: simYToRealElev(p.y),
+    x: p.x, z: p.z,
+  });
+
+  rebuildPinPanel();
+}
+
+function clearAllPins() {
+  for (const pin of pins) {
+    scene.remove(pin.group);
+    pin.group.traverse(o => { o.geometry?.dispose(); });
+  }
+  pins.length = 0;
+  pinEl.style.display = 'none';
+}
+
+// ── Raycaster / hover / click ─────────────────────────────────────────────────
+const raycaster = new THREE.Raycaster();
+const mouse     = new THREE.Vector2();
+const hoverEl   = document.getElementById('hover');
+let   isDragging = false;
+let   pointerDownTime = 0;
+
+renderer.domElement.addEventListener('pointerdown', () => {
+  isDragging = false;
+  pointerDownTime = Date.now();
+});
+renderer.domElement.addEventListener('pointermove', () => { isDragging = true; });
+
+renderer.domElement.addEventListener('pointerup', e => {
+  if (isDragging || Date.now() - pointerDownTime > 250) return; // was a drag
+  if (!terrainMesh) return;
+  mouse.x =  (e.clientX / innerWidth)  * 2 - 1;
+  mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObject(terrainMesh);
+  if (hits.length) dropPin(hits[0].point);
+});
+
+renderer.domElement.addEventListener('mousemove', e => {
+  if (!terrainMesh) return;
+  mouse.x =  (e.clientX / innerWidth)  * 2 - 1;
+  mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouse, camera);
+  const hits = raycaster.intersectObject(terrainMesh);
+  if (hits.length) {
+    const p = hits[0].point;
+    hoverEl.style.display = 'block';
+    hoverEl.innerHTML =
+      `x &nbsp;${p.x.toFixed(1)} &nbsp;&nbsp; z &nbsp;${p.z.toFixed(1)}<br>` +
+      `y &nbsp;<b>${p.y.toFixed(2)} m</b>`;
+  } else {
+    hoverEl.style.display = 'none';
+  }
+});
+
+// ── UI buttons ────────────────────────────────────────────────────────────────
+function tog(id, get, set, getMesh, label) {
+  const btn = document.getElementById(id);
+  btn.addEventListener('click', () => {
+    set(!get());
+    const m = getMesh();
+    if (m) m.visible = get();
+    btn.classList.toggle('on', get());
+    btn.textContent = `${label} ${get() ? 'ON' : 'OFF'}`;
+  });
+}
+
+tog('btnTrack', () => showTrack, v => showTrack = v, () => trackGroup, 'Track');
+
+document.getElementById('btnFlat').addEventListener('click', function() {
+  showFlat = !showFlat;
+  if (flatRef) flatRef.visible = showFlat;
+  this.classList.toggle('on', showFlat);
+  this.textContent = `Flat ref ${showFlat ? 'ON' : 'OFF'}`;
+});
+
+document.getElementById('btnWire').addEventListener('click', function() {
+  wireframe = !wireframe;
+  if (terrainMesh?.material) terrainMesh.material.wireframe = wireframe;
+  this.classList.toggle('on', wireframe);
+  this.textContent = `Wireframe ${wireframe ? 'ON' : 'OFF'}`;
+});
+
+document.getElementById('btnTop').addEventListener('click', () => {
+  camera.position.set(0, 3500, 0.01); // tiny z offset avoids gimbal lock
+  controls.target.set(0, 0, 0);
+  controls.update();
+});
+
+document.getElementById('btnOverlay').addEventListener('click', function() {
+  showOverlay = !showOverlay;
+  if (overlayGroup) overlayGroup.visible = showOverlay;
+  this.classList.toggle('on', showOverlay);
+  this.textContent = `Overlay ${showOverlay ? 'ON' : 'OFF'}`;
+});
+
+document.getElementById('btnClearPins').addEventListener('click', clearAllPins);
+document.getElementById('trackSel').addEventListener('change', e => loadTrack(e.target.value));
+
+// ── Render loop ───────────────────────────────────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+loadTrack('barcelona');
+animate();
+</script>
+</body>
+</html>

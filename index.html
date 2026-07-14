@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RacingOS</title>
+  <link rel="stylesheet" href="./styles/main.css">
+  <link rel="stylesheet" href="./styles/pause.css">
+  <script>
+    if (localStorage.getItem('racingos_full_sim_mode') !== '1') {
+      document.documentElement.classList.add('restricted-mode');
+    }
+  </script>
+  <style>
+    .restricted-mode .mode-card:not([data-mode="time_trial"]) { display: none !important; }
+    .restricted-mode #tire-selector .tire-option[data-compound="INTER"],
+    .restricted-mode #tire-selector .tire-option[data-compound="WET"] { display: none !important; }
+    .restricted-mode #weather-selector .tire-option:not([data-weather="clear"]):not([data-weather="light_cloud"]) { display: none !important; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <!-- Mode Select Screen (Screen 1) -->
+  <div id="mode-select">
+    <div class="mode-header">
+      <div class="mode-header-inner">
+        <div>
+          <div class="mode-kicker">Race Control</div>
+          <h1>RACING<span>OS</span></h1>
+        </div>
+        <div class="subtitle">Global Formula Championship // Season 1</div>
+      </div>
+    </div>
+
+    <div class="mode-content">
+      <div class="mode-console">
+        <section class="mode-panel mode-panel-primary">
+          <div class="mode-panel-header">
+            <div>
+              <div class="mode-panel-label">Session Type</div>
+              <h2>Select Program</h2>
+            </div>
+            <div class="mode-panel-status">Ready</div>
+          </div>
+
+          <div class="mode-list">
+            <button class="mode-card" data-mode="practice" type="button">
+              <span class="mode-code">P01</span>
+              <span class="mode-title">
+                <strong>Practice</strong>
+                <span>Untimed free running for setup checks, track learning and tire feel.</span>
+              </span>
+              <span class="mode-tags">
+                <span>Free Run</span>
+                <span>No Scoring</span>
+                <span>Setup</span>
+              </span>
+            </button>
+
+            <button class="mode-card" data-mode="time_trial" type="button">
+              <span class="mode-code">Q01</span>
+              <span class="mode-title">
+                <strong>Qualifying</strong>
+                <span>Timed solo laps for sectors, deltas and best-lap ranking.</span>
+              </span>
+              <span class="mode-tags">
+                <span>Solo</span>
+                <span>Sectors</span>
+                <span>Timed</span>
+              </span>
+            </button>
+
+            <button class="mode-card" data-mode="race" type="button">
+              <span class="mode-code">R01</span>
+              <span class="mode-title">
+                <strong>Race</strong>
+                <span>Grid start, positions, flags and race finish classification.</span>
+              </span>
+              <span class="mode-tags">
+                <span>AI Grid</span>
+                <span>Laps</span>
+                <span>Classification</span>
+              </span>
+            </button>
+
+            <button class="mode-card" data-mode="spectator" type="button">
+              <span class="mode-code">TV</span>
+              <span class="mode-title">
+                <strong>Spectator</strong>
+                <span>AI race simulation with broadcast and onboard camera control.</span>
+              </span>
+              <span class="mode-tags">
+                <span>AI Race</span>
+                <span>Broadcast</span>
+                <span>No Driving</span>
+              </span>
+            </button>
+          </div>
+        </section>
+
+        <aside class="mode-panel mode-panel-secondary">
+          <div class="mode-panel-label">Launch Sequence</div>
+          <div class="mode-step active">
+            <span>01</span>
+            <div>
+              <strong>Choose Session</strong>
+              <p>Define the run format.</p>
+            </div>
+          </div>
+          <div class="mode-step">
+            <span>02</span>
+            <div>
+              <strong>Select Circuit</strong>
+              <p>Pick from 24 calendar venues.</p>
+            </div>
+          </div>
+          <div class="mode-step">
+            <span>03</span>
+            <div>
+              <strong>Garage Setup</strong>
+              <p>Confirm team, tires, assists and race settings.</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <div class="mode-footer">
+      <div class="mode-footer-inner">
+        <button id="help-button" class="help-btn">?</button>
+        <div class="mode-footer-hint">Select a mode to continue</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Track Selector Screen (Screen 2) -->
+  <div id="track-selector" class="hidden">
+    <div class="selector-header">
+      <div class="selector-header-inner">
+        <button id="track-back" class="back-button">&#8592; BACK</button>
+        <h1 id="track-selector-title">SELECT CIRCUIT</h1>
+        <div style="width: 80px;"></div>
+      </div>
+    </div>
+
+    <div class="selector-content">
+      <div class="track-grid" id="track-grid">
+        <!-- Tracks will be populated by JavaScript -->
+      </div>
+    </div>
+
+    <div class="selector-footer">
+      <div class="selector-footer-inner">
+        <div class="selection-info" id="selection-info">
+          Select a circuit to continue
+        </div>
+        <button id="start-button" disabled>CONTINUE</button>
+      </div>
+    </div>
+  </div>
+  
+  <!-- Garage Screen (Screen 3) -->
+  <div id="garage" class="hidden">
+    <div class="setup-header">
+      <div class="setup-header-inner">
+        <button id="garage-back" class="back-button">&#8592; BACK</button>
+        <h1>GARAGE</h1>
+        <div style="width: 80px;"></div>
+      </div>
+    </div>
+
+    <div class="setup-content">
+      <div class="setup-panel">
+
+        <!-- Team Selection -->
+        <div class="setup-section">
+          <h3>Team</h3>
+          <div class="tire-selector" id="team-selector">
+            <div class="tire-option" data-team="Titan Dynamics">
+              <div class="tire-color" style="background: #00a0a0;"></div>
+              <div class="tire-info">
+                <div class="tire-name">TITAN DYNAMICS</div>
+                <div class="tire-desc">Dominant engineering dynasty &bull; Munich, Germany</div>
+              </div>
+            </div>
+            <div class="tire-option" data-team="Scuderia Aurora">
+              <div class="tire-color" style="background: #dc0000;"></div>
+              <div class="tire-info">
+                <div class="tire-name">SCUDERIA AURORA</div>
+                <div class="tire-desc">Heritage racing powerhouse &bull; Milan, Italy</div>
+              </div>
+            </div>
+            <div class="tire-option" data-team="Nova Racing">
+              <div class="tire-color" style="background: #ff8700;"></div>
+              <div class="tire-info">
+                <div class="tire-name">NOVA RACING</div>
+                <div class="tire-desc">Youthful innovation team &bull; London, UK</div>
+              </div>
+            </div>
+            <div class="tire-option selected" data-team="Zenith Motorsport">
+              <div class="tire-color" style="background: #00d2be;"></div>
+              <div class="tire-info">
+                <div class="tire-name">ZENITH MOTORSPORT</div>
+                <div class="tire-desc">Technical precision giant &bull; Zurich, Switzerland</div>
+              </div>
+            </div>
+            <div class="tire-option" data-team="Emerald GP">
+              <div class="tire-color" style="background: #006f62;"></div>
+              <div class="tire-info">
+                <div class="tire-name">EMERALD GP</div>
+                <div class="tire-desc">Premium luxury racing &bull; Dublin, Ireland</div>
+              </div>
+            </div>
+            <div class="tire-option" data-team="Atlas Motorsport">
+              <div class="tire-color" style="background: #005aff;"></div>
+              <div class="tire-info">
+                <div class="tire-name">ATLAS MOTORSPORT</div>
+                <div class="tire-desc">Historic underdog team &bull; Oxford, UK</div>
+              </div>
+            </div>
+            <div class="tire-option" data-team="Orion Racing">
+              <div class="tire-color" style="background: #ff69b4;"></div>
+              <div class="tire-info">
+                <div class="tire-name">ORION RACING</div>
+                <div class="tire-desc">Stylish European manufacturer &bull; Paris, France</div>
+              </div>
+            </div>
+            <div class="tire-option" data-team="Pulse Academy Racing">
+              <div class="tire-color" style="background: #2b4562;"></div>
+              <div class="tire-info">
+                <div class="tire-name">PULSE ACADEMY RACING</div>
+                <div class="tire-desc">Junior development team &bull; Bologna, Italy</div>
+              </div>
+            </div>
+            <div class="tire-option" data-team="Forge Competition">
+              <div class="tire-color" style="background: #888888;"></div>
+              <div class="tire-info">
+                <div class="tire-name">FORGE COMPETITION</div>
+                <div class="tire-desc">Industrial outsider &bull; Detroit, USA</div>
+              </div>
+            </div>
+            <div class="tire-option" data-team="Falcon Racing">
+              <div class="tire-color" style="background: #0a1930; border: 1px solid #444;"></div>
+              <div class="tire-info">
+                <div class="tire-name">FALCON RACING</div>
+                <div class="tire-desc">Future-focused challenger &bull; Stockholm, Sweden</div>
+              </div>
+            </div>
+            <div class="tire-option" data-team="Vanguard Motors">
+              <div class="tire-color" style="background: #f0f0f0; border: 1px solid #ccc;"></div>
+              <div class="tire-info">
+                <div class="tire-name">VANGUARD MOTORS</div>
+                <div class="tire-desc">Ambitious American entrant &bull; Charlotte, USA</div>
+              </div>
+            </div>
+            <div class="tire-option" data-team="Apex Velocity GP">
+              <div class="tire-color" style="background: #1a1a1a; border: 1px solid #d4af37;"></div>
+              <div class="tire-info">
+                <div class="tire-name">APEX VELOCITY GP</div>
+                <div class="tire-desc">Media-heavy wildcard team &bull; Los Angeles, USA</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tire Selection -->
+        <div class="setup-section">
+          <h3>Tire Compound</h3>
+          <div class="tire-selector" id="tire-selector">
+            <div class="tire-option" data-compound="SOFT">
+              <div class="tire-color" style="background: #ff0000;"></div>
+              <div class="tire-info">
+                <div class="tire-name">SOFT</div>
+                <div class="tire-desc">Maximum grip &bull; Fast degradation</div>
+              </div>
+            </div>
+            <div class="tire-option selected" data-compound="MEDIUM">
+              <div class="tire-color" style="background: #ffff00;"></div>
+              <div class="tire-info">
+                <div class="tire-name">MEDIUM</div>
+                <div class="tire-desc">Balanced performance &bull; Medium degradation</div>
+              </div>
+            </div>
+            <div class="tire-option" data-compound="HARD">
+              <div class="tire-color" style="background: #ffffff; border: 1px solid #444;"></div>
+              <div class="tire-info">
+                <div class="tire-name">HARD</div>
+                <div class="tire-desc">Lower grip &bull; Slow degradation</div>
+              </div>
+            </div>
+            <div class="tire-option" data-compound="INTER">
+              <div class="tire-color" style="background: #00ff00;"></div>
+              <div class="tire-info">
+                <div class="tire-name">INTERMEDIATE</div>
+                <div class="tire-desc">Damp track &bull; Light rain crossover</div>
+              </div>
+            </div>
+            <div class="tire-option" data-compound="WET">
+              <div class="tire-color" style="background: #0088ff;"></div>
+              <div class="tire-info">
+                <div class="tire-name">WET</div>
+                <div class="tire-desc">Standing water &bull; Heavy rain stability</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tire Pressure -->
+        <div class="setup-section">
+          <h3>Tire Pressure</h3>
+          <div class="pressure-selector">
+            <div class="pressure-preset-row">
+              <button type="button" class="pressure-preset selected" data-pressure-preset="balanced">BALANCED</button>
+              <button type="button" class="pressure-preset" data-pressure-preset="grip">GRIP</button>
+              <button type="button" class="pressure-preset" data-pressure-preset="efficiency">EFFICIENCY</button>
+            </div>
+            <div class="pressure-row">
+              <div class="pressure-row-head">
+                <span>FRONT COLD</span>
+                <strong><span id="front-pressure-amount">23.0</span> psi</strong>
+              </div>
+              <input type="range" id="front-pressure-slider" min="20" max="27" value="23" step="0.5">
+            </div>
+            <div class="pressure-row">
+              <div class="pressure-row-head">
+                <span>REAR COLD</span>
+                <strong><span id="rear-pressure-amount">21.5</span> psi</strong>
+              </div>
+              <input type="range" id="rear-pressure-slider" min="19" max="26" value="21.5" step="0.5">
+            </div>
+            <div class="pressure-effects" id="pressure-effects">
+              Grip balanced &bull; Warmup balanced &bull; Wear balanced &bull; Top speed balanced
+            </div>
+          </div>
+        </div>
+
+        <!-- Fuel Load -->
+        <div class="setup-section">
+          <h3>Fuel Load</h3>
+          <div class="fuel-selector">
+            <div class="fuel-display">
+              <span id="fuel-amount">50</span>
+              <span class="fuel-unit">kg</span>
+            </div>
+            <input type="range" id="fuel-slider" min="10" max="110" value="50" step="5">
+            <div class="fuel-labels">
+              <span>10 kg<br><small>~5 laps</small></span>
+              <span>110 kg<br><small>~61 laps</small></span>
+            </div>
+            <div class="fuel-info" id="fuel-info">
+              Estimated: <strong>~28 laps</strong> &bull; Weight penalty: <strong>~1.5s/lap</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Assists -->
+        <div class="setup-section">
+          <h3>Assists</h3>
+          <div class="tire-selector" id="assists-selector">
+            <div class="tire-option selected" data-assist="tc">
+              <div class="assist-indicator on"></div>
+              <div class="tire-info">
+                <div class="tire-name">TRACTION CONTROL</div>
+                <div class="tire-desc">Prevents rear wheel spin on acceleration</div>
+              </div>
+            </div>
+            <div class="tire-option selected" data-assist="abs">
+              <div class="assist-indicator on"></div>
+              <div class="tire-info">
+                <div class="tire-name">ABS</div>
+                <div class="tire-desc">Prevents wheel lock-up under braking</div>
+              </div>
+            </div>
+          </div>
+          <div class="damage-carousel" id="damage-selector">
+            <div class="damage-carousel-label">Damage Model</div>
+            <div class="damage-carousel-current">
+              <div class="tire-name" id="damage-mode-name">SOME DAMAGE</div>
+              <div class="tire-desc" id="damage-mode-desc">Forgiving component damage</div>
+            </div>
+            <div class="damage-carousel-controls">
+              <button class="damage-carousel-button" id="damage-prev" type="button" title="Previous damage model">&lt;</button>
+              <button class="damage-carousel-button" id="damage-next" type="button" title="Next damage model">&gt;</button>
+            </div>
+          </div>
+          <div class="damage-carousel" id="engineer-selector">
+            <div class="damage-carousel-label">Race Engineer</div>
+            <div class="damage-carousel-current">
+              <div class="tire-name" id="engineer-mode-name">ENGINEER STANDARD</div>
+              <div class="tire-desc" id="engineer-mode-desc">Major race events, lap timing and car status</div>
+            </div>
+            <div class="damage-carousel-controls">
+              <button class="damage-carousel-button" id="engineer-prev" type="button" title="Previous engineer mode">&lt;</button>
+              <button class="damage-carousel-button" id="engineer-next" type="button" title="Next engineer mode">&gt;</button>
+            </div>
+          </div>
+          <div class="damage-carousel garage-race-only" id="strategy-selector">
+            <div class="damage-carousel-label">Race Strategy</div>
+            <div class="damage-carousel-current">
+              <div class="tire-name" id="strategy-mode-name">BALANCED</div>
+              <div class="tire-desc" id="strategy-mode-desc">Default race plan with flexible pit timing</div>
+            </div>
+            <div class="damage-carousel-controls">
+              <button class="damage-carousel-button" id="strategy-prev" type="button" title="Previous strategy">&lt;</button>
+              <button class="damage-carousel-button" id="strategy-next" type="button" title="Next strategy">&gt;</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Weather Conditions -->
+        <div class="setup-section">
+          <h3>Weather Conditions</h3>
+          <div class="tire-selector" id="weather-selector">
+            <div class="tire-option" data-weather="clear">
+              <div class="tire-info">
+                <div class="tire-name">☀️ CLEAR</div>
+                <div class="tire-desc">Dry and sunny - 35°C track</div>
+              </div>
+            </div>
+            <div class="tire-option" data-weather="light_cloud">
+              <div class="tire-info">
+                <div class="tire-name">⛅ LIGHT CLOUD</div>
+                <div class="tire-desc">Overcast - 28°C track</div>
+              </div>
+            </div>
+            <div class="tire-option" data-weather="light_rain">
+              <div class="tire-info">
+                <div class="tire-name">🌦️ LIGHT RAIN</div>
+                <div class="tire-desc">Damp track - Inters recommended</div>
+              </div>
+            </div>
+            <div class="tire-option" data-weather="heavy_rain">
+              <div class="tire-info">
+                <div class="tire-name">🌧️ HEAVY RAIN</div>
+                <div class="tire-desc">Wet track - Full wets required</div>
+              </div>
+            </div>
+            <div class="tire-option selected" data-weather="dynamic">
+              <div class="tire-info">
+                <div class="tire-name">🌦️ DYNAMIC</div>
+                <div class="tire-desc">Changing conditions</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Race-only: AI Difficulty -->
+        <div class="setup-section garage-race-only" id="section-difficulty">
+          <h3>AI Difficulty</h3>
+          <div class="tire-selector" id="difficulty-selector">
+            <div class="tire-option" data-difficulty="easy">
+              <div class="tire-info">
+                <div class="tire-name">EASY</div>
+                <div class="tire-desc">Relaxed pace, larger gaps between cars</div>
+              </div>
+            </div>
+            <div class="tire-option" data-difficulty="medium">
+              <div class="tire-info">
+                <div class="tire-name">MEDIUM</div>
+                <div class="tire-desc">Competitive AI, close racing</div>
+              </div>
+            </div>
+            <div class="tire-option selected" data-difficulty="hard">
+              <div class="tire-info">
+                <div class="tire-name">HARD</div>
+                <div class="tire-desc">Real race pace, elite competition</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Race/Practice: AI Opponents -->
+        <div class="setup-section garage-ai-section" id="section-ai">
+          <h3>AI Opponents</h3>
+          <div class="fuel-selector">
+            <div class="fuel-display">
+              <span id="ai-count">5</span>
+              <span class="fuel-unit">cars</span>
+            </div>
+            <input type="range" id="ai-slider" min="1" max="19" value="5" step="1">
+            <div class="fuel-labels">
+              <span>1<br><small>Minimal</small></span>
+              <span>19<br><small>Full Grid</small></span>
+            </div>
+            <div class="fuel-info" id="ai-info">
+              3-5 opponents recommended for best performance
+            </div>
+          </div>
+        </div>
+
+        <!-- Race-only: Grid Position -->
+        <div class="setup-section garage-race-only" id="section-grid">
+          <h3>Starting Grid Position</h3>
+          <div class="fuel-selector">
+            <div class="fuel-display">
+              <span id="grid-position">5</span>
+              <span class="fuel-unit" id="grid-suffix">th</span>
+            </div>
+            <input type="range" id="grid-slider" min="1" max="20" value="5" step="1">
+            <div class="fuel-labels">
+              <span>P1<br><small>Pole</small></span>
+              <span>P20<br><small>Last</small></span>
+            </div>
+            <div class="fuel-info" id="grid-info">
+              Start from 5th position on the grid
+            </div>
+          </div>
+        </div>
+
+        <!-- Race-only: Race Laps -->
+        <div class="setup-section garage-race-only" id="section-laps">
+          <h3>Race Distance</h3>
+          <div class="fuel-selector">
+            <div class="fuel-display">
+              <span id="laps-count">3</span>
+              <span class="fuel-unit">laps</span>
+            </div>
+            <input type="range" id="laps-slider" min="1" max="20" value="3" step="1">
+            <div class="fuel-labels">
+              <span>1<br><small>Sprint</small></span>
+              <span>20<br><small>Endurance</small></span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="setup-footer">
+      <div class="setup-footer-inner">
+        <div class="setup-summary" id="garage-summary">
+          Medium tires &bull; 50 kg fuel &bull; TC On &bull; ABS On
+        </div>
+        <div class="setup-footer-actions">
+          <button id="garage-go">GO</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <div id="loading" class="hidden">Loading RacingOS...</div>
+  
+  <div id="hud" class="hidden">
+    <div class="hud-section" style="padding: 12px 14px;">
+      <div style="color: #ff0000; font-weight: 800; font-size: 12px; letter-spacing: 0.5px;" id="hud-track">Monza</div>
+      <div style="color: #666; font-size: 10px; font-weight: 600; text-transform: uppercase; margin-top: 2px;" id="hud-country">Italy</div>
+    </div>
+    
+    <div class="hud-section" style="padding: 0; overflow: hidden;">
+      <div style="background: #1a1a1a; padding: 10px 12px; border-bottom: 1px solid #333;">
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+          <svg width="40" height="12" viewBox="0 0 60 18" fill="none">
+            <path d="M2 2 L10 2 L14 9 L10 16 L2 16 Z" fill="#fff"/>
+            <path d="M12 2 L20 2 L24 9 L20 16 L12 16 Z" fill="#fff"/>
+            <path d="M22 2 L58 2 L58 6 L26 6 L22 9 Z" fill="#fff"/>
+            <path d="M22 11 L58 11 L58 16 L26 16 L22 13 Z" fill="#fff"/>
+          </svg>
+          <span id="hud-session-title" style="color: #999; font-weight: 800; font-size: 14px; letter-spacing: 1px;">RACE</span>
+        </div>
+        <div style="text-align: center; color: #999; font-size: 11px; font-weight: 600;">
+          LAP <span id="hud-lap" style="color: #fff; font-size: 14px; font-weight: 800;">1/3</span>
+        </div>
+      </div>
+      <div id="hud-positions-list" style="font-size: 11px; max-height: 320px; overflow-y: auto; background: rgba(0,0,0,0.9);"></div>
+      <!-- Race mode sectors (subtle) -->
+      <div id="race-sectors" style="display:none;background:rgba(0,0,0,0.85);border-top:1px solid #2a2a2a;font-family:monospace;padding:4px 8px;">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:2px;">
+          <div class="race-sector" data-sector="1" style="text-align:center;padding:3px;background:#303030;border-radius:2px;">
+            <div style="font-size:8px;color:#666;font-weight:700;">S1</div>
+            <div id="race-sector-1" style="font-size:10px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums;">--.-</div>
+          </div>
+          <div class="race-sector" data-sector="2" style="text-align:center;padding:3px;background:#303030;border-radius:2px;">
+            <div style="font-size:8px;color:#666;font-weight:700;">S2</div>
+            <div id="race-sector-2" style="font-size:10px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums;">--.-</div>
+          </div>
+          <div class="race-sector" data-sector="3" style="text-align:center;padding:3px;background:#303030;border-radius:2px;">
+            <div style="font-size:8px;color:#666;font-weight:700;">S3</div>
+            <div id="race-sector-3" style="font-size:10px;font-weight:700;color:#fff;font-variant-numeric:tabular-nums;">--.-</div>
+          </div>
+        </div>
+      </div>
+      <div id="practice-timing-card" style="display:none;background:rgba(0,0,0,0.92);border-top:1px solid #2a2a2a;font-family:monospace;color:white;">
+        <div style="display:flex;align-items:center;justify-content:space-between;background:#f3f3f3;color:#111;padding:7px 10px;font-size:11px;font-weight:900;letter-spacing:.5px;">
+          <span id="practice-session-label">PRACTICE</span>
+          <span id="practice-lap-label">LAP 1</span>
+        </div>
+        <div style="padding:10px 12px 8px;">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+            <div style="width:4px;height:24px;background:#e10600;border-radius:1px;"></div>
+            <div style="font-size:13px;font-weight:900;letter-spacing:.8px;">YOU</div>
+            <div id="practice-status-label" style="margin-left:auto;color:#888;font-size:10px;font-weight:800;">OUT LAP</div>
+          </div>
+          <div id="practice-current-time" style="font-size:28px;line-height:1;font-weight:900;letter-spacing:.2px;font-variant-numeric:tabular-nums;">--:--.---</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;font-size:10px;color:#999;font-weight:800;">
+            <div>LAST <span id="practice-last-time" style="color:#fff;float:right;font-variant-numeric:tabular-nums;">--:--.---</span></div>
+            <div>BEST <span id="practice-best-time" style="color:#b000ff;float:right;font-variant-numeric:tabular-nums;">--:--.---</span></div>
+          </div>
+          <div id="practice-ghost-row" style="display:none;margin-top:8px;padding:5px 9px;border-radius:3px;border-left:3px solid #35d0ff;background:rgba(53,208,255,0.10);">
+            <span style="font-size:11px;font-weight:900;letter-spacing:.4px;color:#35d0ff;">◇ <span id="practice-ghost-name">GHOST</span></span>
+            <span id="practice-ghost-laptime" style="float:right;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;color:#9fe8ff;">--:--.---</span>
+          </div>
+          <div id="practice-delta-row" style="display:none;margin-top:6px;padding:5px 9px;border-radius:3px;border-left:3px solid #555;background:rgba(255,255,255,0.04);">
+            <span id="practice-delta-label" style="font-size:10px;font-weight:800;letter-spacing:.6px;color:#999;">DELTA</span>
+            <span id="practice-delta-value" style="float:right;font-size:14px;font-weight:900;font-variant-numeric:tabular-nums;color:#ccc;">--.---</span>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#1d1d1d;border-top:1px solid #2a2a2a;">
+          <div class="practice-sector" data-sector="1" style="padding:8px 7px;background:#303030;">
+            <div style="font-size:9px;color:#aaa;font-weight:900;">S1</div>
+            <div id="practice-sector-1" style="font-size:12px;font-weight:900;font-variant-numeric:tabular-nums;">--.-</div>
+          </div>
+          <div class="practice-sector" data-sector="2" style="padding:8px 7px;background:#303030;">
+            <div style="font-size:9px;color:#aaa;font-weight:900;">S2</div>
+            <div id="practice-sector-2" style="font-size:12px;font-weight:900;font-variant-numeric:tabular-nums;">--.-</div>
+          </div>
+          <div class="practice-sector" data-sector="3" style="padding:8px 7px;background:#303030;">
+            <div style="font-size:9px;color:#aaa;font-weight:900;">S3</div>
+            <div id="practice-sector-3" style="font-size:12px;font-weight:900;font-variant-numeric:tabular-nums;">--.-</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  
+  <!-- Right HUD (cycling details) -->
+  <div id="hud-right" class="hidden">
+    <!-- Mode 0: Minimal -->
+    <div id="hud-mode-0">
+      <div class="minimal-section" style="min-width: 160px; padding: 12px 18px;">
+        <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px;">
+          <div class="minimal-value" id="minimal-speed" style="font-size: 36px;">0</div>
+          <div style="font-size: 11px; color: #666; font-weight: 600;">KM/H</div>
+        </div>
+        <div style="display: flex; justify-content: space-between; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px;">
+          <div style="text-align: center;">
+            <div style="font-size: 9px; color: #555; font-weight: 600; letter-spacing: 1px;">GEAR</div>
+            <div id="minimal-gear" style="font-size: 22px; font-weight: 900; color: #ff0000;">1</div>
+          </div>
+          <div style="text-align: center;">
+            <div style="font-size: 9px; color: #555; font-weight: 600; letter-spacing: 1px;">RPM</div>
+            <div id="minimal-rpm" style="font-size: 22px; font-weight: 900; color: #fff; font-variant-numeric: tabular-nums;">0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Mode 1: Powertrain -->
+    <div id="hud-mode-1" class="hidden">
+      <div class="minimal-section" style="min-width: 170px; padding: 10px 14px; font-variant-numeric: tabular-nums;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+          <span style="font-size: 8px; color: #e10600; font-weight: 700; letter-spacing: 1.5px;">POWERTRAIN</span>
+          <span style="font-size: 8px; color: #444; font-weight: 600;">CH1</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 50px 1fr; gap: 2px 8px; font-size: 11px;">
+          <span style="color: #555; font-size: 9px; font-weight: 600;">SPD</span>
+          <span style="color: #fff; font-weight: 700; text-align: right;" id="hud-speed">0 km/h</span>
+          <span style="color: #555; font-size: 9px; font-weight: 600;">RPM</span>
+          <span style="color: #fff; font-weight: 700; text-align: right;" id="hud-rpm">0</span>
+          <span style="color: #555; font-size: 9px; font-weight: 600;">GEAR</span>
+          <span style="color: #ff0000; font-weight: 900; text-align: right; font-size: 14px;" id="hud-gear">1</span>
+          <span style="color: #555; font-size: 9px; font-weight: 600;">FPS</span>
+          <span style="color: #00ff00; font-weight: 700; text-align: right; font-size: 11px;" id="hud-fps">60</span>
+        </div>
+        <div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08);">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <span style="color: #555; font-size: 9px; font-weight: 600;">THR</span>
+            <span style="color: #00cc00; font-weight: 700; font-size: 11px;" id="hud-throttle">0%</span>
+          </div>
+          <div style="height: 3px; background: #222; border-radius: 2px; overflow: hidden;">
+            <div id="hud-throttle-bar" style="height: 100%; width: 0%; background: #00cc00; transition: width 0.05s;"></div>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin: 4px 0;">
+            <span style="color: #555; font-size: 9px; font-weight: 600;">BRK</span>
+            <span style="color: #ff0000; font-weight: 700; font-size: 11px;" id="hud-brake">0%</span>
+          </div>
+          <div style="height: 3px; background: #222; border-radius: 2px; overflow: hidden;">
+            <div id="hud-brake-bar" style="height: 100%; width: 0%; background: #ff0000; transition: width 0.05s;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Mode 2: Tires -->
+    <div id="hud-mode-2" class="hidden">
+      <div class="minimal-section">
+        <div class="hud-section-title">Tire Telemetry</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px;">
+          <div style="background: rgba(255,255,255,0.05); padding: 8px; border-radius: 4px; text-align: center;">
+            <div style="font-size: 9px; color: #666; font-weight: 700;">FL</div>
+            <div style="font-size: 16px; font-weight: 900; margin: 2px 0;" id="hud-tire-fl">85°</div>
+            <div style="font-size: 9px; color: #999;" id="hud-wear-fl">0%</div>
+          </div>
+          <div style="background: rgba(255,255,255,0.05); padding: 8px; border-radius: 4px; text-align: center;">
+            <div style="font-size: 9px; color: #666; font-weight: 700;">FR</div>
+            <div style="font-size: 16px; font-weight: 900; margin: 2px 0;" id="hud-tire-fr">85°</div>
+            <div style="font-size: 9px; color: #999;" id="hud-wear-fr">0%</div>
+          </div>
+          <div style="background: rgba(255,255,255,0.05); padding: 8px; border-radius: 4px; text-align: center;">
+            <div style="font-size: 9px; color: #666; font-weight: 700;">RL</div>
+            <div style="font-size: 16px; font-weight: 900; margin: 2px 0;" id="hud-tire-rl">85°</div>
+            <div style="font-size: 9px; color: #999;" id="hud-wear-rl">0%</div>
+          </div>
+          <div style="background: rgba(255,255,255,0.05); padding: 8px; border-radius: 4px; text-align: center;">
+            <div style="font-size: 9px; color: #666; font-weight: 700;">RR</div>
+            <div style="font-size: 16px; font-weight: 900; margin: 2px 0;" id="hud-tire-rr">85°</div>
+            <div style="font-size: 9px; color: #999;" id="hud-wear-rr">0%</div>
+          </div>
+        </div>
+        <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.1); display: flex; justify-content: space-between; align-items: center;">
+          <span style="font-size: 10px; color: #666; text-transform: uppercase; font-weight: 600;">Compound</span>
+          <span style="font-size: 12px; font-weight: 800;" id="hud-tire-compound">MEDIUM</span>
+        </div>
+        <div style="margin-top: 6px; display: flex; justify-content: space-between; align-items: center;">
+          <span style="font-size: 10px; color: #666; text-transform: uppercase; font-weight: 600;">Hot PSI</span>
+          <span style="font-size: 11px; font-weight: 800; color: #fff;" id="hud-tire-pressure">F 23.0 / R 21.5</span>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Mode 3: Fuel & Systems -->
+    <div id="hud-mode-3" class="hidden">
+      <div class="minimal-section" style="min-width: 170px; padding: 10px 14px; font-variant-numeric: tabular-nums;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+          <span style="font-size: 8px; color: #e10600; font-weight: 700; letter-spacing: 1.5px;">ENERGY</span>
+          <span style="font-size: 8px; color: #444; font-weight: 600;">CH3</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 55px 1fr; gap: 3px 8px; font-size: 11px;">
+          <span style="color: #555; font-size: 9px; font-weight: 600;">FUEL</span>
+          <span style="color: #fff; font-weight: 700; text-align: right;" id="hud-fuel">50.0 kg</span>
+          <span style="color: #555; font-size: 9px; font-weight: 600;">LAPS</span>
+          <span style="color: #fff; font-weight: 700; text-align: right;" id="hud-fuel-laps">~28</span>
+        </div>
+        <div style="margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08);">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <span style="color: #555; font-size: 9px; font-weight: 600;">ERS</span>
+            <span style="font-weight: 700; font-size: 11px;" id="hud-battery">100%</span>
+          </div>
+          <div style="height: 3px; background: #222; border-radius: 2px; overflow: hidden;">
+            <div id="hud-battery-bar" style="height: 100%; width: 100%; background: #00ff00; transition: width 0.1s;"></div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; margin-top: 5px; font-size: 9px;">
+            <span style="color: #555; font-weight: 600;">MODE</span>
+            <span style="color: #fff; font-weight: 700; text-align: right;" id="hud-ers-mode">MEDIUM</span>
+            <span style="color: #555; font-weight: 600;">FLOW</span>
+            <span style="color: #888; font-weight: 700; text-align: right;" id="hud-ers-flow">0 kW</span>
+          </div>
+          <div id="hud-ers-clip" class="hidden" style="margin-top: 5px; font-size: 9px; font-weight: 800; letter-spacing: 0.4px; color: #ff6600; text-align: center; background: rgba(255,102,0,0.12); border: 1px solid rgba(255,102,0,0.4); border-radius: 3px; padding: 2px 0;">⚠ BATTERY CLIPPING · DEPLOY LIMITED</div>
+        </div>
+        <div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08); display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; text-align: center;">
+          <div>
+            <div style="font-size: 8px; color: #555; font-weight: 600;">AERO</div>
+            <div style="font-size: 10px; font-weight: 700;" id="hud-aero">CORNER</div>
+          </div>
+          <div>
+            <div style="font-size: 8px; color: #555; font-weight: 600;">ABS</div>
+            <div style="font-size: 10px; font-weight: 700;" id="hud-abs">ON</div>
+          </div>
+          <div>
+            <div style="font-size: 8px; color: #555; font-weight: 600;">TC</div>
+            <div style="font-size: 10px; font-weight: 700;" id="hud-tc">ON</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mode 4: Damage -->
+    <div id="hud-mode-4" class="hidden">
+      <div class="minimal-section" style="padding: 10px 14px; min-width: 180px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+          <span style="font-size: 8px; color: #e10600; font-weight: 700; letter-spacing: 1.5px;">DAMAGE</span>
+          <span style="font-size: 10px; font-weight: 800; color: #666;" id="damage-overall">0%</span>
+        </div>
+        <div id="damage-car-container" style="position: relative; width: 100px; height: 180px; margin: 4px auto;">
+          <!-- SVG F1 Car Top-Down View -->
+          <svg id="damage-svg" viewBox="0 0 100 180" width="100" height="180" style="display: block;">
+            <!-- Car body/monocoque (background) -->
+            <path id="car-outline" d="M 35 30 L 32 45 L 30 70 L 28 110 L 30 145 L 35 155 L 65 155 L 70 145 L 72 110 L 70 70 L 68 45 L 65 30 Z" 
+                  fill="#1a1a1a" stroke="#333" stroke-width="1"/>
+            
+            <!-- Floor -->
+            <path id="dmg-floor" d="M 33 50 L 31 75 L 30 115 L 32 140 L 68 140 L 70 115 L 69 75 L 67 50 Z" 
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            
+            <!-- Front Wing (split left/right for individual damage) -->
+            <path id="dmg-front-wing-left" d="M 10 18 L 10 25 L 45 25 L 45 18 Z" 
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            <path id="dmg-front-wing-right" d="M 55 18 L 55 25 L 90 25 L 90 18 Z" 
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            <path id="dmg-front-wing" d="M 10 18 L 90 18 L 90 22 L 10 22 Z" 
+                  fill="none" stroke="#444" stroke-width="0.3" opacity="0.5"/>
+            
+            <!-- Nose -->
+            <path id="dmg-nose" d="M 42 25 L 40 32 L 40 42 L 45 45 L 55 45 L 60 42 L 60 32 L 58 25 Z" 
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            
+            <!-- Front Wheels -->
+            <circle id="dmg-wheel-fl" cx="18" cy="38" r="7" 
+                    fill="#2a2a2a" stroke="#3a3a3a" stroke-width="1" style="transition: fill 0.3s;"/>
+            <circle id="dmg-wheel-fr" cx="82" cy="38" r="7" 
+                    fill="#2a2a2a" stroke="#3a3a3a" stroke-width="1" style="transition: fill 0.3s;"/>
+            
+            <!-- Front Suspension indicators -->
+            <rect id="dmg-susp-fl" x="26" y="35" width="5" height="6" rx="1"
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            <rect id="dmg-susp-fr" x="69" y="35" width="5" height="6" rx="1"
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            
+            <!-- Sidepods -->
+            <path id="dmg-sidepod-left" d="M 28 55 L 25 70 L 24 100 L 26 120 L 32 120 L 32 55 Z" 
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            <path id="dmg-sidepod-right" d="M 72 55 L 75 70 L 76 100 L 74 120 L 68 120 L 68 55 Z" 
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            
+            <!-- Rear Wheels -->
+            <circle id="dmg-wheel-rl" cx="18" cy="135" r="7" 
+                    fill="#2a2a2a" stroke="#3a3a3a" stroke-width="1" style="transition: fill 0.3s;"/>
+            <circle id="dmg-wheel-rr" cx="82" cy="135" r="7" 
+                    fill="#2a2a2a" stroke="#3a3a3a" stroke-width="1" style="transition: fill 0.3s;"/>
+            
+            <!-- Rear Suspension indicators -->
+            <rect id="dmg-susp-rl" x="26" y="132" width="5" height="6" rx="1"
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            <rect id="dmg-susp-rr" x="69" y="132" width="5" height="6" rx="1"
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            
+            <!-- Engine -->
+            <rect id="dmg-engine" x="38" y="115" width="24" height="18" rx="2"
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            
+            <!-- ERS -->
+            <rect id="dmg-ers" x="42" y="135" width="8" height="6" rx="1"
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            
+            <!-- Gearbox -->
+            <rect id="dmg-gearbox" x="52" y="135" width="10" height="8" rx="1"
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            
+            <!-- Rear Wing -->
+            <path id="dmg-rear-wing" d="M 12 158 L 12 165 L 88 165 L 88 158 Z" 
+                  fill="#2a2a2a" stroke="#3a3a3a" stroke-width="0.5" style="transition: fill 0.3s;"/>
+            
+            <!-- Halo -->
+            <path id="dmg-halo" d="M 40 48 Q 50 42 60 48" 
+                  fill="none" stroke="#2a2a2a" stroke-width="2.5" style="transition: stroke 0.3s;"/>
+            
+            <!-- Status Icons (hidden by default, shown for punctures/detached/broken) -->
+            <g id="status-icons" font-family="monospace" font-size="10" font-weight="bold" text-anchor="middle">
+              <text id="icon-wheel-fl" x="18" y="42" fill="#ff0000" display="none">!</text>
+              <text id="icon-wheel-fr" x="82" y="42" fill="#ff0000" display="none">!</text>
+              <text id="icon-wheel-rl" x="18" y="139" fill="#ff0000" display="none">!</text>
+              <text id="icon-wheel-rr" x="82" y="139" fill="#ff0000" display="none">!</text>
+              <text id="icon-susp-fl" x="28.5" y="40" fill="#ff8800" font-size="8" display="none">⚠</text>
+              <text id="icon-susp-fr" x="71.5" y="40" fill="#ff8800" font-size="8" display="none">⚠</text>
+              <text id="icon-susp-rl" x="28.5" y="137" fill="#ff8800" font-size="8" display="none">⚠</text>
+              <text id="icon-susp-rr" x="71.5" y="137" fill="#ff8800" font-size="8" display="none">⚠</text>
+            </g>
+            
+            <!-- Component labels (subtle) -->
+            <g font-family="monospace" font-size="5" fill="rgba(255,255,255,0.25)" text-anchor="middle" font-weight="600">
+              <text x="50" y="16">FW</text>
+              <text x="50" y="36">NOSE</text>
+              <text x="18" y="25" font-size="4">FL</text>
+              <text x="82" y="25" font-size="4">FR</text>
+              <text x="18" y="150" font-size="4">RL</text>
+              <text x="82" y="150" font-size="4">RR</text>
+              <text x="50" y="125">PU</text>
+              <text x="50" y="172">RW</text>
+            </g>
+          </svg>
+        </div>
+        <!-- Damage consequences display -->
+        <div id="damage-consequences" style="margin-top: 6px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08); font-size: 8px; line-height: 1.3; color: #ffaa00; min-height: 24px; font-weight: 600;">
+        </div>
+      </div>
+    </div>
+
+    <!-- Mode 5: Engineer Panel (Full Component Telemetry) -->
+    <div id="hud-mode-5" class="hidden">
+      <div class="minimal-section" style="padding: 10px 14px; min-width: 280px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+          <span style="font-size: 8px; color: #e10600; font-weight: 700; letter-spacing: 1.5px;">ENGINEER</span>
+          <span style="font-size: 8px; color: #444; font-weight: 600;">CH5</span>
+        </div>
+        <div id="engineer-panel" style="font-size: 9px; line-height: 1.4; color: #ccc;">
+          <div style="color: #888; margin-bottom: 4px; font-weight: 700;">AERODYNAMIC</div>
+          <div id="eng-front-wing">Front Wing: 0% damage, detached: false</div>
+          <div id="eng-rear-wing">Rear Wing: 0% damage, detached: false</div>
+          <div id="eng-floor">Floor: 0% damage, detached: false</div>
+          <div id="eng-nose">Nose: 0% damage, detached: false</div>
+          
+          <div style="color: #888; margin: 6px 0 4px 0; font-weight: 700;">SUSPENSION</div>
+          <div id="eng-susp-fl">Suspension FL: 0% damage, broken: false</div>
+          <div id="eng-susp-fr">Suspension FR: 0% damage, broken: false</div>
+          <div id="eng-susp-rl">Suspension RL: 0% damage, broken: false</div>
+          <div id="eng-susp-rr">Suspension RR: 0% damage, broken: false</div>
+          
+          <div style="color: #888; margin: 6px 0 4px 0; font-weight: 700;">WHEELS</div>
+          <div id="eng-wheel-fl">Wheel FL: 0% damage, punctured: false, detached: false</div>
+          <div id="eng-wheel-fr">Wheel FR: 0% damage, punctured: false, detached: false</div>
+          <div id="eng-wheel-rl">Wheel RL: 0% damage, punctured: false, detached: false</div>
+          <div id="eng-wheel-rr">Wheel RR: 0% damage, punctured: false, detached: false</div>
+          
+          <div style="color: #888; margin: 6px 0 4px 0; font-weight: 700;">POWER UNIT</div>
+          <div id="eng-engine">Engine: 0% damage, powerLoss: 0.00</div>
+          <div id="eng-ers">ERS: 0% damage, efficiency: 1.00</div>
+          <div id="eng-gearbox">Gearbox: 0% damage, shiftDelay: 0ms</div>
+          
+          <div style="color: #888; margin: 6px 0 4px 0; font-weight: 700;">STRUCTURAL</div>
+          <div id="eng-halo">Halo: 0% damage, compromised: false</div>
+          <div id="eng-chassis">Chassis: 0% damage, integrity: 1.00</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mode 6: Temporary pit lane debug (shifted from mode 5) -->
+    <div id="hud-mode-6" class="hidden">
+      <div class="minimal-section" style="min-width: 260px; padding: 10px 14px; font-variant-numeric: tabular-nums;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.08);">
+          <span style="font-size: 8px; color: #e10600; font-weight: 700; letter-spacing: 1.5px;">PIT DEBUG</span>
+          <span style="font-size: 8px; color: #444; font-weight: 600;">TEMP</span>
+        </div>
+        <pre id="pit-debug-readout" style="margin: 0; color: #ddd; font: 10px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap;">Pit debug unavailable</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controls Modal (shown on track selector) -->
+  <div id="controls-modal" class="hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 1000; display: flex; align-items: center; justify-content: center;">
+    <div style="background: #1a1a1a; border: 1px solid #333; border-radius: 12px; padding: 32px; max-width: 500px; color: white; font-family: sans-serif;">
+      <h2 style="margin: 0 0 20px 0; color: #ff0000; font-size: 24px;">Controls</h2>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: 13px; line-height: 1.8;">
+        <div><strong>W/S</strong> or <strong>↑/↓</strong></div><div>Throttle/Brake</div>
+        <div><strong>A/D</strong> or <strong>←/→</strong></div><div>Steering</div>
+        <div><strong>Space</strong></div><div>Handbrake</div>
+        <div><strong>C</strong></div><div>Cycle Cockpit / TV Pod / Chase / Nose</div>
+        <div><strong>V</strong></div><div>Broadcast Camera</div>
+        <div><strong>Ctrl+C</strong></div><div>Overhead Debug Camera</div>
+        <div><strong>F2</strong></div><div>Camera Tuning Overlay</div>
+        <div><strong>H</strong></div><div>Cycle HUD</div>
+        <div><strong>L</strong></div><div>Start Race / Lights</div>
+        <div><strong>R</strong></div><div>Reset to Start</div>
+        <div><strong>U</strong></div><div>Reset to Track</div>
+        <div><strong>I</strong></div><div>Racing Line (Practice)</div>
+        <div><strong>X</strong></div><div>Aero Mode</div>
+        <div><strong>G</strong></div><div>Toggle TC</div>
+        <div><strong>O</strong> or <strong>Shift</strong></div><div>Overtake (ERS)</div>
+        <div><strong>B</strong></div><div>Boost</div>
+        <div><strong>K</strong></div><div>Change Skybox</div>
+        <div><strong>ESC</strong></div><div>Back to Track Select</div>
+      </div>
+      <button id="controls-close" style="margin-top: 24px; padding: 10px 24px; background: #ff0000; color: white; border: none; border-radius: 6px; font-weight: 700; cursor: pointer; width: 100%;">CLOSE</button>
+    </div>
+  </div>
+  
+  <div id="lap-timer" class="hidden" style="position:fixed; top:20px; left:50%; transform:translateX(-50%); font-family:monospace; color:white; text-align:center; background:rgba(0,0,0,0.7); padding:10px 20px; border-radius:8px; z-index:100;">
+    <div id="lap-current" style="font-size:32px; font-weight:bold;">--:--.---</div>
+    <div style="display:flex; gap:20px; font-size:14px; margin-top:5px;">
+      <span>Last: <span id="lap-last">--:--.---</span></span>
+      <span>Best: <span id="lap-best" style="color:#aa00ff;">--:--.---</span></span>
+    </div>
+  </div>
+
+  <div id="race-flag" class="hidden" style="position:fixed;top:78px;left:50%;transform:translateX(-50%);z-index:650;display:flex;align-items:center;gap:12px;background:rgba(0,0,0,0.86);border:1px solid rgba(255,255,255,0.35);border-radius:6px;padding:9px 14px;font-family:monospace;color:white;letter-spacing:1px;box-shadow:0 8px 24px rgba(0,0,0,0.35);pointer-events:none;">
+    <div style="width:42px;height:28px;border:1px solid rgba(255,255,255,0.35);background-color:#fff;background-image:linear-gradient(45deg,#111 25%,transparent 25%,transparent 75%,#111 75%),linear-gradient(45deg,#111 25%,transparent 25%,transparent 75%,#111 75%);background-position:0 0,7px 7px;background-size:14px 14px;"></div>
+    <div>
+      <div id="race-flag-title" style="font-size:13px;font-weight:900;color:#fff;">CHECKERED FLAG</div>
+      <div id="race-flag-detail" style="font-size:10px;font-weight:700;color:#aaa;margin-top:2px;">FINAL LAP</div>
+    </div>
+  </div>
+
+  <!-- Yellow Flag Indicator -->
+  <div id="yellow-flag" class="hidden" style="position:fixed;top:78px;left:50%;transform:translateX(-50%);z-index:651;display:flex;align-items:center;gap:12px;background:rgba(0,0,0,0.9);border:2px solid #ffcc00;border-radius:6px;padding:10px 16px;font-family:monospace;color:white;letter-spacing:1px;box-shadow:0 8px 24px rgba(0,0,0,0.5);pointer-events:none;">
+    <div style="width:42px;height:28px;background:#ffcc00;border:1px solid #000;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:900;color:#000;">⚠</div>
+    <div>
+      <div id="yellow-flag-title" style="font-size:14px;font-weight:900;color:#ffcc00;">YELLOW FLAG</div>
+      <div id="yellow-flag-detail" style="font-size:10px;font-weight:700;color:#aaa;margin-top:2px;">SECTOR 1 - NO OVERTAKING</div>
+    </div>
+  </div>
+
+  <!-- Blue Flag Indicator -->
+  <div id="blue-flag" class="hidden" style="position:fixed;top:78px;left:50%;transform:translateX(-50%);z-index:652;display:flex;align-items:center;gap:12px;background:rgba(0,0,0,0.9);border:2px solid #0066ff;border-radius:6px;padding:10px 16px;font-family:monospace;color:white;letter-spacing:1px;box-shadow:0 8px 24px rgba(0,0,0,0.5);pointer-events:none;">
+    <div style="width:42px;height:28px;background:#0066ff;border:1px solid #fff;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;color:#fff;">BLUE</div>
+    <div>
+      <div style="font-size:14px;font-weight:900;color:#0066ff;">BLUE FLAG</div>
+      <div style="font-size:10px;font-weight:700;color:#aaa;margin-top:2px;">FASTER CAR - YIELD</div>
+    </div>
+  </div>
+
+  <!-- Race Finish Overlay -->
+  <div id="race-finish" class="hidden" style="position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(90deg,rgba(0,0,0,0.94),rgba(12,12,14,0.88));z-index:3000;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:white;">
+    <div style="width:min(920px,calc(100vw - 36px));background:rgba(5,5,7,0.94);border:1px solid rgba(255,255,255,0.14);border-radius:6px;box-shadow:0 24px 72px rgba(0,0,0,0.58);overflow:hidden;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;background:#f4f4f4;color:#111;">
+        <div>
+          <div style="font-size:11px;font-weight:900;letter-spacing:2px;color:#e10600;">RACE COMPLETE</div>
+          <div id="finish-track" style="font-size:18px;font-weight:900;letter-spacing:.4px;margin-top:2px;">GRAND PRIX</div>
+        </div>
+        <div id="finish-laps" style="font-size:12px;font-weight:900;color:#444;text-align:right;">LAP --/--</div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:0;border-top:4px solid #e10600;">
+        <div id="finish-hero" style="padding:24px 22px;background:#111;border-right:1px solid rgba(255,255,255,0.1);">
+          <div id="finish-status" style="font-size:12px;font-weight:900;letter-spacing:2px;color:#ffd700;margin-bottom:10px;">WINNER</div>
+          <div id="finish-position" style="font-size:92px;line-height:.9;font-weight:900;color:#ffd700;font-variant-numeric:tabular-nums;">P1</div>
+          <div id="finish-gap" style="font-size:12px;color:#aaa;font-weight:800;margin-top:14px;">Leader</div>
+        </div>
+
+        <div style="display:grid;grid-template-rows:auto 1fr;">
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid rgba(255,255,255,0.1);">
+            <div style="padding:16px 18px;border-right:1px solid rgba(255,255,255,0.08);">
+              <div style="font-size:9px;color:#777;font-weight:900;letter-spacing:1.4px;">RACE TIME</div>
+              <div id="finish-time" style="font-size:24px;font-weight:900;margin-top:5px;font-variant-numeric:tabular-nums;">--:--.---</div>
+            </div>
+            <div style="padding:16px 18px;border-right:1px solid rgba(255,255,255,0.08);">
+              <div style="font-size:9px;color:#777;font-weight:900;letter-spacing:1.4px;">BEST LAP</div>
+              <div id="finish-best" style="font-size:24px;font-weight:900;margin-top:5px;color:#b000ff;font-variant-numeric:tabular-nums;">--:--.---</div>
+            </div>
+            <div style="padding:16px 18px;">
+              <div style="font-size:9px;color:#777;font-weight:900;letter-spacing:1.4px;">FINAL LAP</div>
+              <div id="finish-final-lap" style="font-size:24px;font-weight:900;margin-top:5px;font-variant-numeric:tabular-nums;">--:--.---</div>
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 210px;min-height:210px;">
+            <div style="padding:14px 0;">
+              <div style="padding:0 18px 9px;color:#777;font-size:10px;font-weight:900;letter-spacing:1.5px;">CLASSIFICATION</div>
+              <div id="finish-classification" style="display:flex;flex-direction:column;"></div>
+            </div>
+            <div style="border-left:1px solid rgba(255,255,255,0.08);padding:14px 16px;">
+              <div style="color:#777;font-size:10px;font-weight:900;letter-spacing:1.5px;margin-bottom:10px;">SECTORS</div>
+              <div id="finish-sectors" style="display:grid;grid-template-columns:1fr;gap:8px;font-variant-numeric:tabular-nums;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 18px;background:#0b0b0d;border-top:1px solid rgba(255,255,255,0.1);font-size:11px;color:#777;font-weight:800;">
+        <button id="finish-download-telemetry" onclick="window.__racingOSActiveGame?.downloadTelemetry?.()" style="padding:6px 14px;background:#1a1a2e;border:1px solid rgba(255,255,255,0.2);border-radius:4px;color:#aaa;font:inherit;font-size:11px;cursor:pointer;">&#x2193; Download Telemetry</button>
+        <span id="finish-exit-prompt">Press <strong>ESC</strong> to exit</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Starting Lights -->
+  <div id="starting-lights" class="hidden">
+    <div class="lights-container">
+      <div class="light" id="light-1"></div>
+      <div class="light" id="light-2"></div>
+      <div class="light" id="light-3"></div>
+      <div class="light" id="light-4"></div>
+      <div class="light" id="light-5"></div>
+    </div>
+  </div>
+
+  <!-- Race Start Prompt -->
+  <div id="race-start-prompt" class="hidden" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:600;background:rgba(0,0,0,0.9);border:2px solid #ff0000;border-radius:8px;padding:24px 36px;font-family:monospace;color:white;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,0.6);pointer-events:none;">
+    <div style="font-size:14px;font-weight:700;color:#ff0000;letter-spacing:2px;margin-bottom:8px;">RACE MODE</div>
+    <div style="font-size:28px;font-weight:900;letter-spacing:1px;">PRESS <span id="start-prompt-key" style="color:#ffff00;">[L]</span> TO START</div>
+    <div style="font-size:11px;color:#888;margin-top:12px;letter-spacing:0.5px;">Position your car on the grid</div>
+  </div>
+
+  <div id="hud-pit-status" style="display:none;position:fixed;top:20px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.8);border:1px solid #ff8800;border-radius:6px;padding:6px 16px;font-family:monospace;font-size:14px;font-weight:700;z-index:500;letter-spacing:1px;"></div>
+
+  <!-- Telemetry Overlay -->
+  <div id="telemetry" class="hidden">
+    <div class="telemetry-header">TIRE TELEMETRY</div>
+    <div class="telemetry-grid">
+      <div class="tire-box" id="tire-fl">
+        <div class="tire-label">FL</div>
+        <div class="tire-temp" id="temp-fl">85°</div>
+        <div class="tire-wear" id="wear-fl">0%</div>
+      </div>
+      <div class="tire-box" id="tire-fr">
+        <div class="tire-label">FR</div>
+        <div class="tire-temp" id="temp-fr">85°</div>
+        <div class="tire-wear" id="wear-fr">0%</div>
+      </div>
+      <div class="tire-box" id="tire-rl">
+        <div class="tire-label">RL</div>
+        <div class="tire-temp" id="temp-rl">85°</div>
+        <div class="tire-wear" id="wear-rl">0%</div>
+      </div>
+      <div class="tire-box" id="tire-rr">
+        <div class="tire-label">RR</div>
+        <div class="tire-temp" id="temp-rr">85°</div>
+        <div class="tire-wear" id="wear-rr">0%</div>
+      </div>
+    </div>
+    <div class="telemetry-footer">Press ; to close • T to change compound</div>
+  </div>
+
+  <!-- Pause Screen -->
+  <div id="pause-screen" class="hidden">
+    <div class="pause-overlay"></div>
+    <div class="pause-content">
+      <div class="pause-header">
+        <h1>PAUSED</h1>
+        <div class="pause-subtitle" id="pause-track-name">Monza Circuit</div>
+      </div>
+      
+      <div class="pause-body">
+        <div class="pause-menu">
+          <button class="pause-btn primary" id="pause-resume">
+            <span class="btn-icon">▶</span>
+            <span class="btn-text">RESUME</span>
+            <span class="btn-hint">ESC</span>
+          </button>
+          
+          <button class="pause-btn" id="pause-restart">
+            <span class="btn-icon">↻</span>
+            <span class="btn-text">RESTART SESSION</span>
+            <span class="btn-hint">Ctrl+R</span>
+          </button>
+          
+          <button class="pause-btn" id="pause-garage">
+            <span class="btn-icon">⌂</span>
+            <span class="btn-text">EXIT SESSION</span>
+            <span class="btn-hint">Ctrl+G</span>
+          </button>
+          
+          <button class="pause-btn danger" id="pause-quit">
+            <span class="btn-icon">✕</span>
+            <span class="btn-text">QUIT TO MENU</span>
+          </button>
+
+          <div class="pause-setting">
+            <div class="pause-setting-label">TIMING TOWER</div>
+            <div class="pause-setting-options" id="gap-mode-options">
+              <button class="pause-setting-btn active" data-mode="interval">INTERVAL</button>
+              <button class="pause-setting-btn" data-mode="leader">LEADER</button>
+              <button class="pause-setting-btn" data-mode="best">BEST LAP</button>
+              <button class="pause-setting-btn" data-mode="last">LAST LAP</button>
+            </div>
+          </div>
+
+          <div class="pause-setting">
+            <div class="pause-setting-label">GHOST CAR</div>
+            <div class="pause-setting-options" id="ghost-mode-options">
+              <button class="pause-setting-btn" data-ghost="on">ON</button>
+              <button class="pause-setting-btn" data-ghost="off">OFF</button>
+            </div>
+          </div>
+
+          <div class="pause-setting">
+            <div class="pause-setting-label">GHOST LAP FILE (FastF1)</div>
+            <div class="pause-setting-options">
+              <label class="pause-setting-btn" style="cursor:pointer;">
+                LOAD…
+                <input type="file" id="ghost-import-input" accept=".json,application/json" style="display:none;">
+              </label>
+            </div>
+            <div id="ghost-import-status" style="font-size:10px;color:#888;margin-top:5px;min-height:12px;"></div>
+          </div>
+        </div>
+
+        <div class="pause-controls">
+          <div class="controls-header">
+            <h3>CONTROLS</h3>
+            <div class="controller-type" id="controller-type">Keyboard</div>
+          </div>
+          
+          <div class="controls-content" id="controls-content">
+            <!-- Populated dynamically from controls-config.js -->
+          </div>
+        </div>
+      </div>
+      
+      <div class="pause-footer">
+        <div class="pause-hint">Press ESC to resume • Use mouse to click buttons</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

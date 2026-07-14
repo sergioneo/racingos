@@ -1,0 +1,123 @@
+{
+  "miami": {
+    "wallRiskyPerWaypoint": true,
+    "wallRiskBraking": 0.96,
+    "brakingMargins": {
+      "chicane": 1.01,
+      "hairpin": 1.02,
+      "curve": 1.01
+    },
+    "decel": {
+      "base": 30,
+      "aeroScale": 30
+    },
+    "cornerMultipliers": {
+      "chicane": {
+        "nearWall": 0.99,
+        "open": 1
+      },
+      "hairpin": {
+        "nearWall": 0.99,
+        "open": 1
+      },
+      "lateApex": {
+        "nearWall": 1,
+        "open": 1
+      },
+      "sweeper": {
+        "nearWall": 1.02,
+        "open": 1.02
+      },
+      "medium": {
+        "nearWall": 1,
+        "open": 1
+      }
+    },
+    "riskPace": 0.02,
+    "closeWallLimit": {
+      "nearWall": 5,
+      "open": 3.5
+    },
+    "lookahead": {
+      "min": 24,
+      "max": 85,
+      "speedScale": 0.86,
+      "wallRiskThreshold": 0.45,
+      "nearWallScale": 0.72,
+      "curvatureScale": 15,
+      "curvatureMinScale": 0.75,
+      "sweeperScale": 1.15
+    },
+    "frictionCircle": {
+      "base": 0.35,
+      "wallScale": 0.25
+    },
+    "throttleSlew": {
+      "base": 0.14,
+      "wallScale": 0.03,
+      "steerScale": 0.5,
+      "steerFloor": 0.4,
+      "hairpinScale": 0.85,
+      "exitScale": 0.92
+    },
+    "exitCap": {
+      "wallScale": 0.05,
+      "riskyBase": 0.75,
+      "openBase": 0.8
+    },
+    "lateralG": {
+      "conservBase": 28,
+      "conservRange": 22,
+      "normalBase": 28,
+      "normalRange": 22
+    },
+    "yawSuppression": {
+      "threshold": 2,
+      "scale": 0.2,
+      "floor": 0.5
+    },
+    "runtimeTargetFloor": {
+      "enabled": true,
+      "straightMultiplier": 0.9,
+      "cornerMultiplier": 0,
+      "tightMultiplier": 0,
+      "minMultiplier": 0,
+      "maxMultiplier": 0.92,
+      "maxDeviation": 4.5,
+      "minBarrierDist": 5,
+      "minTrafficGap": 35,
+      "cornerCurvature": 0.004,
+      "tightCurvature": 0.012,
+      "maxCurvAhead": 0.006,
+      "maxWallRisk": 0.45,
+      "wallRiskRelaxAbove": 0.35,
+      "wallRiskRelaxScale": 0.2
+    },
+    "firstCornerTargetFloor": {
+      "enabled": true,
+      "startDistance": 300,
+      "endDistance": 500,
+      "lineMultiplier": 0.82,
+      "minSpeedKmh": 90,
+      "minBarrierDist": 4.5,
+      "minTrafficGap": 35
+    },
+    "deviationThresholds": [
+      4,
+      6,
+      10
+    ],
+    "deviationPenalties": {
+      "lowCurve": 0.92,
+      "lowStraight": 0.97,
+      "midCurve": 0.8,
+      "midStraight": 0.9,
+      "highCurve": 0.6,
+      "highStraight": 0.7
+    },
+    "cornerEntryThresholds": [
+      10,
+      8
+    ]
+  }
+}

@@ -1,0 +1,299 @@
+{
+  "biomes": {
+    "desert": {
+      "ground": {
+        "color": "#c4a55a",
+        "roughness": 0.95,
+        "metalness": 0.0,
+        "texture": "01_grass",
+        "textureRepeat": 30
+      },
+      "sky": {
+        "background": "/backgrounds/golden.exr",
+        "fogColor": "#d4c4a0",
+        "fogNear": 150,
+        "fogFar": 840
+      },
+      "lighting": {
+        "ambient": { "color": "#fff8e0", "intensity": 0.5 },
+        "sun": { "color": "#ffe4b0", "intensity": 1.6, "position": [100, 150, 40] },
+        "rim": { "color": "#ffd090", "intensity": 0.2, "position": [-60, 40, -80] },
+        "hemisphere": { "skyColor": "#e0d8c0", "groundColor": "#8a7a50", "intensity": 0.4 }
+      },
+      "vegetation": {
+        "type": "palm",
+        "density": 0.05,
+        "clusterSize": 3,
+        "trunkColor": "#7a6040",
+        "canopyColor": "#3a6a20",
+        "canopyShape": "fan",
+        "minDistance": 40,
+        "maxDistance": 120
+      },
+      "buildings": {
+        "style": "low-modern",
+        "colors": ["#d4c8a0", "#c4b890", "#e0d4b0"],
+        "minHeight": 5,
+        "maxHeight": 15,
+        "density": 0.3,
+        "distance": 200,
+        "clusterCount": 2,
+        "clusterSpread": 80
+      },
+      "ambientDetails": {
+        "groundScatter": "rocks",
+        "scatterColor": "#a09070",
+        "scatterDensity": 0.3,
+        "scatterScale": [0.5, 2.0],
+        "fencing": "chain-link",
+        "fencingColor": "#888888"
+      }
+    },
+    "street": {
+      "ground": {
+        "color": "#606060",
+        "roughness": 0.7,
+        "metalness": 0.1,
+        "texture": "01_grass",
+        "textureRepeat": 25
+      },
+      "sky": {
+        "background": "/backgrounds/rainy.exr",
+        "fogColor": "#8899aa",
+        "fogNear": 80,
+        "fogFar": 420
+      },
+      "lighting": {
+        "ambient": { "color": "#ffffff", "intensity": 0.4 },
+        "sun": { "color": "#ffeedd", "intensity": 1.0, "position": [60, 100, 50] },
+        "rim": { "color": "#aabbcc", "intensity": 0.3, "position": [-50, 30, -60] },
+        "hemisphere": { "skyColor": "#99aacc", "groundColor": "#444444", "intensity": 0.5 }
+      },
+      "vegetation": {
+        "type": "deciduous",
+        "density": 0.08,
+        "clusterSize": 2,
+        "trunkColor": "#4a3a20",
+        "canopyColor": "#2a5a1e",
+        "canopyShape": "sphere",
+        "minDistance": 30,
+        "maxDistance": 60
+      },
+      "buildings": {
+        "style": "urban-dense",
+        "colors": ["#666677", "#555566", "#777788", "#8888aa"],
+        "minHeight": 15,
+        "maxHeight": 60,
+        "density": 0.8,
+        "distance": 30,
+        "clusterCount": 0,
+        "clusterSpread": 0
+      },
+      "ambientDetails": {
+        "groundScatter": "none",
+        "scatterDensity": 0,
+        "fencing": "concrete-wall",
+        "fencingColor": "#666666",
+        "streetLights": true,
+        "streetLightSpacing": 25,
+        "streetLightColor": "#ffeecc"
+      }
+    },
+    "parkland": {
+      "ground": {
+        "color": "#ffffff",
+        "roughness": 1.0,
+        "metalness": 0.0,
+        "texture": "09_grass_field",
+        "textureRepeat": 400,
+        "useAoMap": false
+      },
+      "sky": {
+        "background": "/backgrounds/golden.exr",
+        "fogColor": "#9bb0c4",
+        "fogNear": 120,
+        "fogFar": 560
+      },
+      "lighting": {
+        "ambient": { "color": "#fff4e5", "intensity": 0.35 },
+        "sun": { "color": "#ffd4a3", "intensity": 1.4, "position": [80, 120, 60] },
+        "rim": { "color": "#87ceff", "intensity": 0.3, "position": [-60, 40, -80] },
+        "hemisphere": { "skyColor": "#87ceeb", "groundColor": "#2d5016", "intensity": 0.5 }
+      },
+      "vegetation": {
+        "type": "mixed",
+        "density": 0.6,
+        "clusterSize": 8,
+        "trunkColor": "#5c3a1e",
+        "canopyColor": "#2d5a1e",
+        "canopyShape": "mixed",
+        "minDistance": 20,
+        "maxDistance": 100
+      },
+      "buildings": {
+        "style": "low-facility",
+        "colors": ["#555566", "#606070", "#4a4a5a"],
+        "minHeight": 8,
+        "maxHeight": 20,
+        "density": 0.2,
+        "distance": 400,
+        "clusterCount": 3,
+        "clusterSpread": 60
+      },
+      "ambientDetails": {
+        "groundScatter": "bushes",
+        "scatterColor": "#2a5520",
+        "scatterDensity": 0.4,
+        "scatterScale": [0.5, 1.5],
+        "fencing": "catch-fence",
+        "fencingColor": "#aaaaaa"
+      }
+    },
+    "tropical": {
+      "ground": {
+        "color": "#4a7a30",
+        "roughness": 0.85,
+        "metalness": 0.0,
+        "texture": "01_grass",
+        "textureRepeat": 25
+      },
+      "sky": {
+        "background": "/backgrounds/cloudy.exr",
+        "fogColor": "#a0b8c8",
+        "fogNear": 100,
+        "fogFar": 490
+      },
+      "lighting": {
+        "ambient": { "color": "#fff8f0", "intensity": 0.45 },
+        "sun": { "color": "#ffe8c0", "intensity": 1.5, "position": [90, 140, 50] },
+        "rim": { "color": "#90d0ff", "intensity": 0.25, "position": [-50, 35, -70] },
+        "hemisphere": { "skyColor": "#80c8e0", "groundColor": "#3a6020", "intensity": 0.55 }
+      },
+      "vegetation": {
+        "type": "palm",
+        "density": 0.4,
+        "clusterSize": 5,
+        "trunkColor": "#6a5030",
+        "canopyColor": "#2a7a20",
+        "canopyShape": "fan",
+        "minDistance": 25,
+        "maxDistance": 80
+      },
+      "buildings": {
+        "style": "mixed",
+        "colors": ["#e0d8c0", "#c0b8a0", "#d0c8b0"],
+        "minHeight": 8,
+        "maxHeight": 25,
+        "density": 0.4,
+        "distance": 200,
+        "clusterCount": 3,
+        "clusterSpread": 70
+      },
+      "ambientDetails": {
+        "groundScatter": "bushes",
+        "scatterColor": "#3a7020",
+        "scatterDensity": 0.5,
+        "scatterScale": [0.5, 2.0],
+        "fencing": "catch-fence",
+        "fencingColor": "#aaaaaa"
+      }
+    },
+    "parking-lot": {
+      "ground": {
+        "color": "#666862",
+        "roughness": 0.94,
+        "metalness": 0.0,
+        "texture": "03_asphalt",
+        "textureRepeat": 70
+      },
+      "sky": {
+        "background": "/backgrounds/cloudy.exr",
+        "fogColor": "#a9becb",
+        "fogNear": 180,
+        "fogFar": 760
+      },
+      "lighting": {
+        "exposure": 0.82,
+        "ambient": { "color": "#ffffff", "intensity": 0.18 },
+        "sun": { "color": "#fffdf8", "intensity": 1.65, "position": [90, 165, 55], "shadowRadius": 2 },
+        "rim": { "color": "#b5c6ce", "intensity": 0.03, "position": [-50, 30, -60] },
+        "hemisphere": { "skyColor": "#9fc8df", "groundColor": "#62655f", "intensity": 0.58 }
+      },
+      "vegetation": {
+        "type": "palm",
+        "density": 0,
+        "clusterSize": 3,
+        "trunkColor": "#6a5030",
+        "canopyColor": "#2a6a24",
+        "canopyShape": "fan",
+        "minDistance": 28,
+        "maxDistance": 90
+      },
+      "buildings": {
+        "style": "low-industrial",
+        "colors": ["#777b78", "#686d6d", "#858984"],
+        "minHeight": 7,
+        "maxHeight": 15,
+        "density": 0,
+        "distance": 400,
+        "clusterCount": 0,
+        "clusterSpread": 0
+      },
+      "ambientDetails": {
+        "groundScatter": "none",
+        "scatterDensity": 0,
+        "fencing": "chain-link",
+        "fencingColor": "#888888"
+      }
+    },
+    "industrial": {
+      "ground": {
+        "color": "#506030",
+        "roughness": 0.88,
+        "metalness": 0.0,
+        "texture": "01_grass",
+        "textureRepeat": 25
+      },
+      "sky": {
+        "background": "/backgrounds/rainy.exr",
+        "fogColor": "#8a9aaa",
+        "fogNear": 110,
+        "fogFar": 490
+      },
+      "lighting": {
+        "ambient": { "color": "#f0f0f0", "intensity": 0.4 },
+        "sun": { "color": "#ffe0c0", "intensity": 1.2, "position": [70, 110, 55] },
+        "rim": { "color": "#90b0d0", "intensity": 0.25, "position": [-55, 35, -75] },
+        "hemisphere": { "skyColor": "#90a8c0", "groundColor": "#384028", "intensity": 0.45 }
+      },
+      "vegetation": {
+        "type": "deciduous",
+        "density": 0.3,
+        "clusterSize": 5,
+        "trunkColor": "#5c3a1e",
+        "canopyColor": "#3a6020",
+        "canopyShape": "sphere",
+        "minDistance": 25,
+        "maxDistance": 90
+      },
+      "buildings": {
+        "style": "industrial",
+        "colors": ["#606068", "#505058", "#707078", "#585860"],
+        "minHeight": 10,
+        "maxHeight": 35,
+        "density": 0.6,
+        "distance": 150,
+        "clusterCount": 4,
+        "clusterSpread": 80
+      },
+      "ambientDetails": {
+        "groundScatter": "mixed",
+        "scatterColor": "#506030",
+        "scatterDensity": 0.2,
+        "scatterScale": [0.5, 1.5],
+        "fencing": "chain-link",
+        "fencingColor": "#888888"
+      }
+    }
+  }
+}

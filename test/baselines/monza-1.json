@@ -1,0 +1,32 @@
+{
+  "node": "v25.9.0",
+  "config": {
+    "id": "monza-1",
+    "track": "monza",
+    "aiCount": 1,
+    "maxLaps": 2
+  },
+  "digest": {
+    "frames": 15139,
+    "duration": 252.32,
+    "events": {
+      "wall_collision": 5,
+      "fastest_lap": 2
+    },
+    "cars": [
+      {
+        "position": 1,
+        "driver": "LVO",
+        "laps": 2,
+        "bestLap": 115.267,
+        "maxSpeed": 331.97,
+        "totalDistance": 11618.2,
+        "wallHits": 5,
+        "rescues": 2,
+        "carCollisions": 0,
+        "damage": 0,
+        "dnf": false
+      }
+    ]
+  }
+}

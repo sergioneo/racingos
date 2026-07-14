@@ -1,0 +1,546 @@
+{
+  "schema": "racingos-reference-hints/v1",
+  "version": 1,
+  "trackId": "miami",
+  "note": "Working hints + per-corner optimizer axes (build-corner-axes.js). Auto axes seeded neutral (caps/floors at current apex speed, geometry at 0 offset) so the baseline reproduces the current line.",
+  "sourceReferences": [
+    {
+      "type": "human_reference_lap",
+      "file": "reference-lap-miami-99.846-1779306584511.json",
+      "lapTimeSeconds": 99.846,
+      "notes": "One/two wheels off allowed as kerb usage; all-wheels-out samples rejected."
+    },
+    {
+      "type": "2025_f1_qualifying_telemetry",
+      "file": "/Users/sergioy/2025/Miami Grand Prix/Qualifying",
+      "notes": "Top qualifying laps brake for real T11 around 2985m, minimum speed around 95 km/h in 3rd gear, then release through the linked chicane entry near 105-120 km/h."
+    },
+    {
+      "type": "2025_f1_qualifying_geometry_consensus",
+      "file": "analysis/miami-real-line-geometry.json",
+      "drivers": [
+        "VER",
+        "NOR",
+        "ANT",
+        "PIA",
+        "SAI",
+        "ALB",
+        "LEC"
+      ],
+      "notes": "FastF1 track-map x/y transformed to RacingOS x/z, then projected to centerline-relative offsets. Raw offsets were damped where transform error was high."
+    }
+  ],
+  "legalityPolicy": {
+    "rejectAllWheelsOut": true,
+    "allowWheelsOffCount": 2
+  },
+  "geometryHints": [
+    {
+      "id": "miami_2025_t1_t3_exit_consensus",
+      "description": "Top 2025 qualifying laps open the T1/T3 exit more than the current RacingOS line, then return toward center before the flat T3-T4 run.",
+      "confidence": "medium",
+      "source": "2025_f1_qualifying_geometry_consensus",
+      "startDistance": 500,
+      "endDistance": 700,
+      "blendWeight": 0.7,
+      "ramp": 45,
+      "maxAbsOffset": 5,
+      "minBarrierClearance": 4,
+      "smoothingPasses": 5,
+      "offsetProfile": [
+        {
+          "dist": 500,
+          "offset": 3
+        },
+        {
+          "dist": 560,
+          "offset": 2.2
+        },
+        {
+          "dist": 620,
+          "offset": 1
+        },
+        {
+          "dist": 700,
+          "offset": 0.5
+        }
+      ]
+    },
+    {
+      "id": "miami_fast_bend_reference_outer_apex_outer",
+      "description": "Top 2025 qualifying laps use more negative centerline offset through the fast-bend complex than the current RacingOS line, while staying committed on throttle.",
+      "confidence": "medium",
+      "source": "2025_f1_qualifying_geometry_consensus",
+      "startDistance": 1500,
+      "endDistance": 2600,
+      "replaces": [
+        "miami_fast_bend_macro"
+      ],
+      "blendWeight": 0.85,
+      "ramp": 90,
+      "maxAbsOffset": 7.5,
+      "minBarrierClearance": 3.8,
+      "smoothingPasses": 8,
+      "offsetProfile": [
+        {
+          "dist": 1500,
+          "offset": -2.5
+        },
+        {
+          "dist": 1600,
+          "offset": -5.5
+        },
+        {
+          "dist": 1700,
+          "offset": -2
+        },
+        {
+          "dist": 1800,
+          "offset": -3.4
+        },
+        {
+          "dist": 1900,
+          "offset": -5.5
+        },
+        {
+          "dist": 2000,
+          "offset": -4
+        },
+        {
+          "dist": 2100,
+          "offset": 0.9
+        },
+        {
+          "dist": 2200,
+          "offset": -0.2
+        },
+        {
+          "dist": 2300,
+          "offset": -3
+        },
+        {
+          "dist": 2400,
+          "offset": -6
+        },
+        {
+          "dist": 2500,
+          "offset": -4.5
+        },
+        {
+          "dist": 2600,
+          "offset": 1
+        }
+      ]
+    }
+  ],
+  "curvatureGuards": [
+    {
+      "id": "miami_2025_t3_t4_flat_run_curvature",
+      "description": "2025 qualifying throttle trace shows the T3-T4 run is effectively flat; suppress GPS/layout kinks from becoming braking curvature.",
+      "startDistance": 850,
+      "endDistance": 1025,
+      "maxCurvature": 0.008415
+    },
+    {
+      "id": "miami_2025_t1_exit_recovery_curvature",
+      "description": "Real telemetry accelerates hard after T1/T2; keep the exit recovery from being treated as a second slow corner.",
+      "startDistance": 380,
+      "endDistance": 560,
+      "maxCurvature": 0.0132
+    },
+    {
+      "id": "miami_2025_t3_exit_flattening_curvature",
+      "description": "The post-T1 complex opens into a fast run; avoid over-reading the gentle bend as a braking event.",
+      "startDistance": 560,
+      "endDistance": 730,
+      "maxCurvature": 0.005544
+    },
+    {
+      "id": "miami_2025_t4_esses_commit_curvature",
+      "description": "Keep the early esses readable as committed high-speed flow instead of a sequence of isolated slow corners.",
+      "startDistance": 1025,
+      "endDistance": 1375,
+      "maxCurvature": 0.006968
+    },
+    {
+      "id": "miami_fast_bend_reference_speed_curvature",
+      "description": "Do not let residual path kinks make the fast bend read like a braking corner after applying the reference geometry.",
+      "startDistance": 1900,
+      "endDistance": 2500,
+      "maxCurvature": 0.003888,
+      "replaces": [
+        "miami_fast_bend_curvature_guard"
+      ]
+    },
+    {
+      "id": "miami_fast_bend_reference_entry_curvature",
+      "startDistance": 1650,
+      "endDistance": 1900,
+      "maxCurvature": 0.0065,
+      "replaces": [
+        "miami_fast_bend_curvature_guard"
+      ]
+    },
+    {
+      "id": "miami_2025_t11_late_apex_curvature",
+      "description": "Real 2025 qualifying traces treat T11 as a late-apex 3rd-gear corner, not a pointy hairpin snap into the runoff.",
+      "startDistance": 2890,
+      "endDistance": 2965,
+      "maxCurvature": 0.04488
+    }
+  ],
+  "speedCaps": [
+    {
+      "id": "miami_2025_t4_esses_followability_cap",
+      "startDistance": 900,
+      "endDistance": 1125,
+      "maxSpeedKmh": 178,
+      "reason": "Tight esses with curvature 0.0085-0.0095 and wallRisk 0.66-0.70 — car goes into exit oversteer above 175 at 3.3g lateral load."
+    },
+    {
+      "id": "miami_2025_t4_esses_exit_followability_cap",
+      "startDistance": 1125,
+      "endDistance": 1375,
+      "maxSpeedKmh": 230,
+      "reason": "Raised from 205: esses exit has lower wallRisk (0.00-0.50); 220 is a probe toward VER qualifying pace."
+    },
+    {
+      "id": "miami_fast_bend_reference_entry_speed",
+      "startDistance": 1700,
+      "endDistance": 2050,
+      "maxSpeedKmh": 320,
+      "reason": "Human reference is clean here but materially below the curvature-only generated target."
+    },
+    {
+      "id": "miami_fast_bend_reference_mid_speed",
+      "startDistance": 2050,
+      "endDistance": 2200,
+      "maxSpeedKmh": 325,
+      "reason": "Use the reference lap as a followability sanity cap after geometry correction."
+    },
+    {
+      "id": "miami_fast_bend_reference_apex_speed",
+      "startDistance": 2200,
+      "endDistance": 2500,
+      "maxSpeedKmh": 337,
+      "reason": "Allow the fast-kink gain without letting residual smoothing imply full straight-line speed."
+    },
+    {
+      "id": "miami_2025_t11_entry_followability_cap",
+      "startDistance": 2860,
+      "endDistance": 2980,
+      "maxSpeedKmh": 117,
+      "reason": "Headless controller currently runs wide into the T11 runoff/wall if allowed to carry the generated entry speed."
+    },
+    {
+      "id": "miami_2025_t11_release_speed_cap",
+      "startDistance": 2980,
+      "endDistance": 3105,
+      "maxSpeedKmh": 135,
+      "reason": "2025 qualifying telemetry releases T11 into the linked chicane near 105-120 km/h; avoid carrying unrealistic speed into the runoff-prone transition."
+    },
+    {
+      "id": "miami_2025_hairpin_t17_apex_cap",
+      "startDistance": 4688,
+      "endDistance": 4706,
+      "maxSpeedKmh": 60,
+      "reason": "VER qualifying lap 17 reaches ~69 km/h at apex (sim~4697m). Profile is 7% optimistic; outer wall closes in immediately on exit."
+    },
+    {
+      "id": "miami_2025_hairpin_t17_exit_cap",
+      "startDistance": 4706,
+      "endDistance": 4730,
+      "maxSpeedKmh": 110,
+      "reason": "VER qualifying lap 17 exits at 78-101 km/h through sim~4706-4726m; profile 15-25% too fast due to wall closing in on exit."
+    },
+    {
+      "id": "miami_2025_hairpin_t17_release_cap",
+      "startDistance": 4730,
+      "endDistance": 4770,
+      "maxSpeedKmh": 160,
+      "reason": "VER qualifying exit acceleration through sim~4730-4770m reaches 127-159 km/h; cap prevents profile from over-projecting before sweeper wall."
+    },
+    {
+      "id": "miami_2026_t1_exit_followability_cap",
+      "startDistance": 355,
+      "endDistance": 480,
+      "maxSpeedKmh": 173,
+      "reason": "2026 plant (-13% downforce): cap T1/T3 exit so the controller does not wash wide into the wall."
+    },
+    {
+      "id": "auto_c0_t2_cap",
+      "startDistance": 158.9387476456609,
+      "endDistance": 170.9387476456609,
+      "maxSpeedKmh": 147,
+      "reason": "auto per-corner apex cap (T2)"
+    },
+    {
+      "id": "auto_c1_t1_cap",
+      "startDistance": 209.4669957706348,
+      "endDistance": 221.4669957706348,
+      "maxSpeedKmh": 70,
+      "reason": "auto per-corner apex cap (T1)"
+    },
+    {
+      "id": "auto_c2_t6_cap",
+      "startDistance": 1250.8800775395937,
+      "endDistance": 1262.8800775395937,
+      "maxSpeedKmh": 233,
+      "reason": "auto per-corner apex cap (T6)"
+    },
+    {
+      "id": "auto_c3_t7_cap",
+      "startDistance": 1295.9447758925126,
+      "endDistance": 1307.9447758925126,
+      "maxSpeedKmh": 233,
+      "reason": "auto per-corner apex cap (T7)"
+    },
+    {
+      "id": "auto_c4_t17_cap",
+      "startDistance": 1666.05340815776,
+      "endDistance": 1678.05340815776,
+      "maxSpeedKmh": 249,
+      "reason": "auto per-corner apex cap (T17)"
+    },
+    {
+      "id": "auto_c5_t18_cap",
+      "startDistance": 1775.7877695875122,
+      "endDistance": 1787.7877695875122,
+      "maxSpeedKmh": 294,
+      "reason": "auto per-corner apex cap (T18)"
+    },
+    {
+      "id": "auto_c6_t19_cap",
+      "startDistance": 1870.7687243299765,
+      "endDistance": 1882.7687243299765,
+      "maxSpeedKmh": 323,
+      "reason": "auto per-corner apex cap (T19)"
+    },
+    {
+      "id": "auto_c7_t13_cap",
+      "startDistance": 2941.013014000653,
+      "endDistance": 2953.013014000653,
+      "maxSpeedKmh": 88,
+      "reason": "auto per-corner apex cap (T13)"
+    },
+    {
+      "id": "auto_c8_t12_cap",
+      "startDistance": 2959.986119463689,
+      "endDistance": 2971.986119463689,
+      "maxSpeedKmh": 100,
+      "reason": "auto per-corner apex cap (T12)"
+    },
+    {
+      "id": "auto_c9_t11_cap",
+      "startDistance": 3094.7439944936955,
+      "endDistance": 3106.7439944936955,
+      "maxSpeedKmh": 111,
+      "reason": "auto per-corner apex cap (T11)"
+    },
+    {
+      "id": "auto_c10_t10_cap",
+      "startDistance": 3941.42790236285,
+      "endDistance": 3953.42790236285,
+      "maxSpeedKmh": 352,
+      "reason": "auto per-corner apex cap (T10)"
+    },
+    {
+      "id": "auto_c11_t3_cap",
+      "startDistance": 3951.426851558497,
+      "endDistance": 3963.426851558497,
+      "maxSpeedKmh": 352,
+      "reason": "auto per-corner apex cap (T3)"
+    },
+    {
+      "id": "auto_c12_t8_cap",
+      "startDistance": 4699.646931944388,
+      "endDistance": 4711.646931944388,
+      "maxSpeedKmh": 63,
+      "reason": "auto per-corner apex cap (T8)"
+    },
+    {
+      "id": "auto_c13_t5_cap",
+      "startDistance": 4822.143271270224,
+      "endDistance": 4834.143271270224,
+      "maxSpeedKmh": 159,
+      "reason": "auto per-corner apex cap (T5)"
+    },
+    {
+      "id": "auto_c14_t4_cap",
+      "startDistance": 4846.982415456453,
+      "endDistance": 4858.982415456453,
+      "maxSpeedKmh": 181,
+      "reason": "auto per-corner apex cap (T4)"
+    },
+    {
+      "id": "auto_c15_t9_cap",
+      "startDistance": 5135.962847506308,
+      "endDistance": 5147.962847506308,
+      "maxSpeedKmh": 211,
+      "reason": "auto per-corner apex cap (T9)"
+    }
+  ],
+  "speedFloors": [
+    {
+      "id": "miami_2025_t1_t3_apex_floor",
+      "startDistance": 245,
+      "endDistance": 380,
+      "minSpeedKmh": 102,
+      "reason": "2025 qualifying telemetry does not drop below about 100 km/h through the early T1-T3 complex."
+    },
+    {
+      "id": "miami_2025_t3_t4_flat_run_floor",
+      "startDistance": 850,
+      "endDistance": 1025,
+      "minSpeedKmh": 184,
+      "reason": "2025 qualifying telemetry is flat through the T3-T4 run, but the current controller cannot follow a full qualifying-speed floor without washing wide."
+    },
+    {
+      "id": "miami_2025_t1_exit_recovery_floor",
+      "startDistance": 380,
+      "endDistance": 560,
+      "minSpeedKmh": 158,
+      "reason": "2025 qualifying telemetry shows much faster T1/T3 exit recovery than the generated target."
+    },
+    {
+      "id": "miami_2025_t3_exit_run_floor",
+      "startDistance": 560,
+      "endDistance": 730,
+      "minSpeedKmh": 175,
+      "reason": "Keep the post-T1 complex building speed into the flat T3-T4 run."
+    },
+    {
+      "id": "miami_2025_t4_esses_commit_floor",
+      "startDistance": 1025,
+      "endDistance": 1375,
+      "minSpeedKmh": 162,
+      "reason": "Use a damped 2025 qualifying/race telemetry floor to prevent over-slowing the early esses without making the line unfollowable."
+    },
+    {
+      "id": "miami_2025_fast_kink_entry_floor",
+      "startDistance": 1425,
+      "endDistance": 1625,
+      "minSpeedKmh": 113,
+      "reason": "The real fast-bend entry is not a slow corner; keep the speed profile from collapsing before the flat-out kink section."
+    },
+    {
+      "id": "miami_2025_t11_apex_floor",
+      "startDistance": 2905,
+      "endDistance": 2945,
+      "minSpeedKmh": 90,
+      "reason": "Top 2025 qualifying laps have a T11 minimum around 95 km/h in 3rd gear; the generated profile was dipping below that through a pointy apex."
+    },
+    {
+      "id": "auto_c0_t2_floor",
+      "startDistance": 158.9387476456609,
+      "endDistance": 170.9387476456609,
+      "minSpeedKmh": 141,
+      "reason": "auto per-corner apex floor (T2)"
+    },
+    {
+      "id": "auto_c1_t1_floor",
+      "startDistance": 209.4669957706348,
+      "endDistance": 221.4669957706348,
+      "minSpeedKmh": 64,
+      "reason": "auto per-corner apex floor (T1)"
+    },
+    {
+      "id": "auto_c2_t6_floor",
+      "startDistance": 1250.8800775395937,
+      "endDistance": 1262.8800775395937,
+      "minSpeedKmh": 227,
+      "reason": "auto per-corner apex floor (T6)"
+    },
+    {
+      "id": "auto_c3_t7_floor",
+      "startDistance": 1295.9447758925126,
+      "endDistance": 1307.9447758925126,
+      "minSpeedKmh": 227,
+      "reason": "auto per-corner apex floor (T7)"
+    },
+    {
+      "id": "auto_c4_t17_floor",
+      "startDistance": 1666.05340815776,
+      "endDistance": 1678.05340815776,
+      "minSpeedKmh": 243,
+      "reason": "auto per-corner apex floor (T17)"
+    },
+    {
+      "id": "auto_c5_t18_floor",
+      "startDistance": 1775.7877695875122,
+      "endDistance": 1787.7877695875122,
+      "minSpeedKmh": 288,
+      "reason": "auto per-corner apex floor (T18)"
+    },
+    {
+      "id": "auto_c6_t19_floor",
+      "startDistance": 1870.7687243299765,
+      "endDistance": 1882.7687243299765,
+      "minSpeedKmh": 317,
+      "reason": "auto per-corner apex floor (T19)"
+    },
+    {
+      "id": "auto_c7_t13_floor",
+      "startDistance": 2941.013014000653,
+      "endDistance": 2953.013014000653,
+      "minSpeedKmh": 82,
+      "reason": "auto per-corner apex floor (T13)"
+    },
+    {
+      "id": "auto_c8_t12_floor",
+      "startDistance": 2959.986119463689,
+      "endDistance": 2971.986119463689,
+      "minSpeedKmh": 94,
+      "reason": "auto per-corner apex floor (T12)"
+    },
+    {
+      "id": "auto_c9_t11_floor",
+      "startDistance": 3094.7439944936955,
+      "endDistance": 3106.7439944936955,
+      "minSpeedKmh": 105,
+      "reason": "auto per-corner apex floor (T11)"
+    },
+    {
+      "id": "auto_c10_t10_floor",
+      "startDistance": 3941.42790236285,
+      "endDistance": 3953.42790236285,
+      "minSpeedKmh": 346,
+      "reason": "auto per-corner apex floor (T10)"
+    },
+    {
+      "id": "auto_c11_t3_floor",
+      "startDistance": 3951.426851558497,
+      "endDistance": 3963.426851558497,
+      "minSpeedKmh": 346,
+      "reason": "auto per-corner apex floor (T3)"
+    },
+    {
+      "id": "auto_c12_t8_floor",
+      "startDistance": 4699.646931944388,
+      "endDistance": 4711.646931944388,
+      "minSpeedKmh": 57,
+      "reason": "auto per-corner apex floor (T8)"
+    },
+    {
+      "id": "auto_c13_t5_floor",
+      "startDistance": 4822.143271270224,
+      "endDistance": 4834.143271270224,
+      "minSpeedKmh": 153,
+      "reason": "auto per-corner apex floor (T5)"
+    },
+    {
+      "id": "auto_c14_t4_floor",
+      "startDistance": 4846.982415456453,
+      "endDistance": 4858.982415456453,
+      "minSpeedKmh": 175,
+      "reason": "auto per-corner apex floor (T4)"
+    },
+    {
+      "id": "auto_c15_t9_floor",
+      "startDistance": 5135.962847506308,
+      "endDistance": 5147.962847506308,
+      "minSpeedKmh": 205,
+      "reason": "auto per-corner apex floor (T9)"
+    }
+  ]
+}

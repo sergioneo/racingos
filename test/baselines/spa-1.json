@@ -1,0 +1,32 @@
+{
+  "node": "v25.9.0",
+  "config": {
+    "id": "spa-1",
+    "track": "spa",
+    "aiCount": 1,
+    "maxLaps": 2
+  },
+  "digest": {
+    "frames": 18000,
+    "duration": 300,
+    "events": {
+      "wall_collision": 9,
+      "fastest_lap": 1
+    },
+    "cars": [
+      {
+        "position": 1,
+        "driver": "LVO",
+        "laps": 1,
+        "bestLap": 173.2,
+        "maxSpeed": 332.11,
+        "totalDistance": 12336,
+        "wallHits": 9,
+        "rescues": 6,
+        "carCollisions": 0,
+        "damage": 0,
+        "dnf": false
+      }
+    ]
+  }
+}

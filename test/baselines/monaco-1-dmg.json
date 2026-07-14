@@ -1,0 +1,33 @@
+{
+  "node": "v25.9.0",
+  "config": {
+    "id": "monaco-1-dmg",
+    "track": "monaco",
+    "aiCount": 1,
+    "maxLaps": 2,
+    "damageMode": "some"
+  },
+  "digest": {
+    "frames": 12501,
+    "duration": 208.35,
+    "events": {
+      "wall_collision": 8,
+      "fastest_lap": 1
+    },
+    "cars": [
+      {
+        "position": 1,
+        "driver": "LVO",
+        "laps": 2,
+        "bestLap": 98.917,
+        "maxSpeed": 278.67,
+        "totalDistance": 6617.7,
+        "wallHits": 8,
+        "rescues": 0,
+        "carCollisions": 0,
+        "damage": 6.1,
+        "dnf": false
+      }
+    ]
+  }
+}

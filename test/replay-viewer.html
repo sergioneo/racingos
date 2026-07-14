@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Test Replay Viewer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { 
+    background: #0a0a0a; 
+    color: #eee; 
+    font-family: system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+  }
+  
+  #header {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    background: rgba(15,15,15,0.98); 
+    border-bottom: 1px solid #333;
+    padding: 10px 20px;
+    display: flex; align-items: center; gap: 20px;
+    height: 50px;
+  }
+  
+  #header h1 {
+    font-size: 16px; font-weight: 600; color: #fff;
+    margin-right: 20px;
+  }
+  
+  #fileInput {
+    display: none;
+  }
+  
+  .btn {
+    background: #222; color: #eee; border: 1px solid #444;
+    padding: 6px 14px; border-radius: 4px; cursor: pointer;
+    font-size: 13px; font-weight: 500;
+    transition: all 0.15s;
+  }
+  .btn:hover { background: #2a2a2a; border-color: #555; }
+  .btn:active { background: #1a1a1a; }
+  .btn.primary { background: #e10600; border-color: #e10600; color: #fff; }
+  .btn.primary:hover { background: #c10500; }
+  
+  #testInfo {
+    margin-left: auto;
+    font-size: 13px; color: #aaa;
+    display: flex; align-items: center; gap: 15px;
+  }
+  
+  .status {
+    padding: 3px 10px; border-radius: 12px; font-size: 11px;
+    font-weight: 600; text-transform: uppercase;
+  }
+  .status.passed { background: #0a4a0a; color: #4ade80; }
+  .status.failed { background: #4a0a0a; color: #f87171; }
+  
+  #controls {
+    position: fixed; bottom: 0; left: 0; right: 300px; z-index: 100;
+    background: rgba(15,15,15,0.98); 
+    border-top: 1px solid #333;
+    padding: 12px 20px;
+    display: flex; align-items: center; gap: 15px;
+    height: 60px;
+  }
+  
+  #playBtn {
+    width: 36px; height: 36px; border-radius: 50%;
+    background: #e10600; border: none; color: #fff;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+  }
+  #playBtn:hover { background: #c10500; }
+  
+  #timeline {
+    flex: 1; height: 36px; position: relative;
+    display: flex; align-items: center;
+  }
+  
+  #timelineTrack {
+    width: 100%; height: 4px; background: #333; border-radius: 2px;
+    position: relative; cursor: pointer;
+  }
+  
+  #timelineProgress {
+    position: absolute; left: 0; top: 0; bottom: 0;
+    background: #e10600; border-radius: 2px;
+    pointer-events: none;
+  }
+  
+  #timelineHandle {
+    position: absolute; top: 50%; width: 12px; height: 12px;
+    background: #fff; border-radius: 50%; transform: translate(-50%, -50%);
+    pointer-events: none; box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+  }
+  
+  #timeDisplay {
+    font-family: monospace; font-size: 13px; color: #aaa;
+    min-width: 90px; text-align: right;
+  }
+  
+  #speedControl {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: #888;
+  }
+  #speedControl select {
+    background: #222; color: #eee; border: 1px solid #444;
+    padding: 4px 8px; border-radius: 4px; font-size: 12px;
+  }
+  
+  #sidebar {
+    position: fixed; top: 50px; right: 0; bottom: 60px; width: 300px;
+    background: rgba(15,15,15,0.98); border-left: 1px solid #333;
+    overflow-y: auto; z-index: 90;
+  }
+  
+  .panel {
+    border-bottom: 1px solid #222; padding: 15px;
+  }
+  .panel h3 {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    color: #666; margin-bottom: 10px; letter-spacing: 0.5px;
+  }
+  
+  .car-info {
+    background: #1a1a1a; border: 1px solid #333; border-radius: 6px;
+    padding: 10px; margin-bottom: 10px;
+  }
+  .car-info.active { border-color: #e10600; }
+  
+  .car-header {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+  }
+  .car-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    border: 2px solid #fff;
+  }
+  .car-code {
+    font-weight: 700; font-size: 14px;
+  }
+  .car-team {
+    font-size: 11px; color: #666; margin-left: auto;
+  }
+  
+  .car-stats {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+    font-size: 11px;
+  }
+  .stat {
+    display: flex; justify-content: space-between;
+  }
+  .stat-label { color: #666; }
+  .stat-value { color: #eee; font-family: monospace; font-weight: 500; }
+  
+  .ai-state {
+    margin-top: 8px; padding-top: 8px; border-top: 1px solid #222;
+  }
+  .state-badge {
+    display: inline-block; padding: 2px 6px; border-radius: 3px;
+    font-size: 10px; font-weight: 600; text-transform: uppercase;
+    background: #333; color: #aaa; margin-right: 4px; margin-bottom: 4px;
+  }
+  .state-badge.active { background: #e10600; color: #fff; }
+  .state-badge.defending { background: #f59e0b; color: #000; }
+  
+  #canvas {
+    position: fixed; top: 50px; left: 0; right: 300px; bottom: 60px;
+    display: block; cursor: grab;
+  }
+  #canvas:active { cursor: grabbing; }
+  
+  #dropZone {
+    position: fixed; top: 50px; left: 0; right: 300px; bottom: 60px;
+    display: flex; align-items: center; justify-content: center;
+    background: #0a0a0a; z-index: 50;
+  }
+  #dropZone.hidden { display: none; }
+  #dropZone.drag-over { background: #1a1a1a; }
+  
+  .drop-content {
+    text-align: center; color: #666;
+  }
+  .drop-content svg {
+    width: 64px; height: 64px; margin-bottom: 20px; opacity: 0.3;
+  }
+  .drop-content h2 {
+    font-size: 20px; font-weight: 600; margin-bottom: 8px; color: #888;
+  }
+  .drop-content p {
+    font-size: 14px; color: #555;
+  }
+  
+  .assertion {
+    padding: 8px; margin-bottom: 6px; border-radius: 4px;
+    font-size: 12px; display: flex; align-items: center; gap: 8px;
+  }
+  .assertion.passed { background: rgba(74, 222, 128, 0.1); color: #4ade80; }
+  .assertion.failed { background: rgba(248, 113, 113, 0.1); color: #f87171; }
+  .assertion-icon { font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <h1>AI Test Replay</h1>
+  <input type="file" id="fileInput" accept=".json">
+  <button class="btn primary" id="loadBtn">Load Test Results</button>
+  <button class="btn" id="resetViewBtn">Reset View</button>
+  <div id="testInfo"></div>
+</div>
+
+<div id="dropZone">
+  <div class="drop-content">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+      <polyline points="7 10 12 15 17 10"></polyline>
+      <line x1="12" y1="15" x2="12" y2="3"></line>
+    </svg>
+    <h2>Drop test results JSON here</h2>
+    <p>or click "Load Test Results" to browse</p>
+  </div>
+</div>
+
+<canvas id="canvas"></canvas>
+
+<div id="sidebar">
+  <div class="panel">
+    <h3>Test Assertions</h3>
+    <div id="assertionsList"></div>
+  </div>
+  <div class="panel">
+    <h3>Cars</h3>
+    <div id="carsList"></div>
+  </div>
+  <div class="panel">
+    <h3>AI State</h3>
+    <div id="aiStateInfo" style="font-size: 11px; color: #666;">
+      Select a car or play the replay
+    </div>
+  </div>
+</div>
+
+<div id="controls">
+  <button id="playBtn">▶</button>
+  <div id="timeline">
+    <div id="timelineTrack">
+      <div id="timelineProgress"></div>
+      <div id="timelineHandle"></div>
+    </div>
+  </div>
+  <div id="timeDisplay">0.00s / 0.00s</div>
+  <div id="speedControl">
+    <span>Speed</span>
+    <select id="speedSelect">
+      <option value="0.1">0.1x</option>
+      <option value="0.25">0.25x</option>
+      <option value="0.5">0.5x</option>
+      <option value="1" selected>1x</option>
+      <option value="2">2x</option>
+      <option value="5">5x</option>
+    </select>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const fileInput = document.getElementById('fileInput');
+const loadBtn = document.getElementById('loadBtn');
+const dropZone = document.getElementById('dropZone');
+const playBtn = document.getElementById('playBtn');
+const timelineTrack = document.getElementById('timelineTrack');
+const timelineProgress = document.getElementById('timelineProgress');
+const timelineHandle = document.getElementById('timelineHandle');
+const timeDisplay = document.getElementById('timeDisplay');
+const speedSelect = document.getElementById('speedSelect');
+const testInfo = document.getElementById('testInfo');
+const assertionsList = document.getElementById('assertionsList');
+const carsList = document.getElementById('carsList');
+const aiStateInfo = document.getElementById('aiStateInfo');
+const resetViewBtn = document.getElementById('resetViewBtn');
+
+let testData = null;
+let currentFrame = 0;
+let isPlaying = false;
+let playSpeed = 1.0;
+let lastTime = 0;
+let pan = { x: 0, y: 0 };
+let zoom = 1;
+let dragging = false;
+let dragStart = { x: 0, y: 0 };
+let panStart = { x: 0, y: 0 };
+let selectedCar = null;
+
+const driverColors = [
+  '#e10600', '#00d2be', '#ff8700', '#0090ff', '#006f62',
+  '#2b4562', '#b6babd', '#52e252', '#27f4d2', '#ff87bc'
+];
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset transform
+  ctx.scale(dpr, dpr);
+  draw();
+}
+
+window.addEventListener('resize', resize);
+// Initial resize after page load
+window.addEventListener('load', () => {
+  setTimeout(resize, 10);
+});
+
+// File loading
+loadBtn.onclick = () => fileInput.click();
+fileInput.onchange = e => {
+  const file = e.target.files[0];
+  if (file) loadFile(file);
+};
+
+// Drag and drop
+dropZone.addEventListener('dragover', e => {
+  e.preventDefault();
+  dropZone.classList.add('drag-over');
+});
+dropZone.addEventListener('dragleave', () => {
+  dropZone.classList.remove('drag-over');
+});
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file && file.name.endsWith('.json')) {
+    loadFile(file);
+  }
+});
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      loadTestData(data);
+    } catch (err) {
+      alert('Failed to parse JSON: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+}
+
+function loadTestData(data) {
+  testData = data.results[0]; // First test result
+  currentFrame = 0;
+  isPlaying = false;
+  playBtn.textContent = '▶';
+  
+  dropZone.classList.add('hidden');
+  
+  // Update header
+  const status = testData.passed ? 'passed' : 'failed';
+  testInfo.innerHTML = `
+    <span><strong>${testData.name}</strong> • ${testData.track}</span>
+    <span class="status ${status}">${status}</span>
+    <span>${testData.duration.toFixed(1)}s</span>
+  `;
+  
+  // Update assertions
+  assertionsList.innerHTML = '';
+  testData.assertions.forEach(a => {
+    const div = document.createElement('div');
+    div.className = 'assertion ' + (a.passed ? 'passed' : 'failed');
+    div.innerHTML = `<span class="assertion-icon">${a.passed ? '✓' : '✗'}</span><span>${a.description}</span>`;
+    assertionsList.appendChild(div);
+  });
+  
+  // Ensure canvas is sized, then fit view to track
+  setTimeout(() => {
+    resize();
+    fitToTrack();
+    draw();
+    updateUI();
+  }, 10);
+}
+
+function fitToTrack() {
+  if (!testData || !testData.barriers) return;
+  
+  const points = [...testData.barriers.left, ...testData.barriers.right];
+  if (points.length === 0) return;
+  
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of points) {
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+    minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
+  }
+  
+  const rect = canvas.getBoundingClientRect();
+  const width = rect.width;
+  const height = rect.height;
+  
+  if (width === 0 || height === 0) return;
+  
+  const trackWidth = maxX - minX;
+  const trackHeight = maxZ - minZ;
+  
+  if (trackWidth === 0 || trackHeight === 0) return;
+  
+  const scale = Math.min(width / trackWidth, height / trackHeight) * 0.85;
+  
+  zoom = scale;
+  pan.x = width / 2 - (minX + trackWidth / 2) * scale;
+  pan.y = height / 2 - (minZ + trackHeight / 2) * scale;
+}
+
+function toScreen(x, z) {
+  return {
+    x: x * zoom + pan.x,
+    y: z * zoom + pan.y
+  };
+}
+
+function fromScreen(sx, sy) {
+  return {
+    x: (sx - pan.x) / zoom,
+    z: (sy - pan.y) / zoom
+  };
+}
+
+function draw() {
+  if (!testData) return;
+  
+  const width = canvas.offsetWidth;
+  const height = canvas.offsetHeight;
+  
+  // Clear
+  ctx.fillStyle = '#0a0a0a';
+  ctx.fillRect(0, 0, width, height);
+  
+  // Draw barriers
+  if (testData.barriers) {
+    ctx.strokeStyle = '#ff4444';
+    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = 0.6;
+    
+    for (const side of ['left', 'right']) {
+      const points = testData.barriers[side];
+      if (!points || points.length === 0) continue;
+      
+      ctx.beginPath();
+      let first = true;
+      for (const p of points) {
+        const s = toScreen(p.x, p.z);
+        if (first) { ctx.moveTo(s.x, s.y); first = false; }
+        else ctx.lineTo(s.x, s.y);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  
+  // Draw track centerline (approximate from barriers)
+  if (testData.barriers && testData.barriers.left.length > 0) {
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 20 * zoom;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = 0.3;
+    ctx.beginPath();
+    
+    const left = testData.barriers.left;
+    const right = testData.barriers.right;
+    const step = Math.max(1, Math.floor(left.length / 200));
+    
+    for (let i = 0; i < left.length; i += step) {
+      const l = left[i];
+      const r = right[Math.min(i, right.length - 1)];
+      const cx = (l.x + r.x) / 2;
+      const cz = (l.z + r.z) / 2;
+      const s = toScreen(cx, cz);
+      if (i === 0) ctx.moveTo(s.x, s.y);
+      else ctx.lineTo(s.x, s.y);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  
+  // Draw cars
+  if (testData.telemetry && testData.telemetry[currentFrame]) {
+    const snap = testData.telemetry[currentFrame];
+    const aiSnap = testData.aiStateHistory ? testData.aiStateHistory[Math.floor(currentFrame * testData.aiStateHistory.length / testData.telemetry.length)] : null;
+    
+    // Draw trails
+    const trailLength = 60;
+    const startFrame = Math.max(0, currentFrame - trailLength);
+    
+    for (let ci = 0; ci < snap.cars.length; ci++) {
+      const car = snap.cars[ci];
+      const color = driverColors[ci % driverColors.length];
+      
+      // Trail
+      ctx.beginPath();
+      let first = true;
+      for (let f = startFrame; f <= currentFrame; f++) {
+        const fc = testData.telemetry[f]?.cars[ci];
+        if (!fc) continue;
+        const s = toScreen(fc.x, fc.z);
+        if (first) { ctx.moveTo(s.x, s.y); first = false; }
+        else ctx.lineTo(s.x, s.y);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.4;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    
+    // Draw cars
+    for (let ci = 0; ci < snap.cars.length; ci++) {
+      const car = snap.cars[ci];
+      const aiCar = aiSnap?.cars.find(c => c.driverCode === car.driver);
+      const s = toScreen(car.x, car.z);
+      const color = driverColors[ci % driverColors.length];
+      const isSelected = selectedCar === car.driver;
+      
+      // Car dot
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, isSelected ? 7 : 5, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = isSelected ? '#fff' : 'rgba(255,255,255,0.8)';
+      ctx.lineWidth = isSelected ? 2 : 1.5;
+      ctx.stroke();
+      
+      // Direction indicator
+      if (aiCar) {
+        const angle = aiCar.angle;
+        const dx = Math.cos(angle) * 12;
+        const dz = Math.sin(angle) * 12;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x + dx, s.y + dz);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.globalAlpha = 0.8;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      
+      // Lateral offset visualization
+      if (aiCar && Math.abs(aiCar.lateralOffset) > 0.1) {
+        const offset = aiCar.lateralOffset;
+        const perpAngle = (aiCar.angle || 0) + Math.PI / 2;
+        const ox = Math.cos(perpAngle) * offset * zoom;
+        const oz = Math.sin(perpAngle) * offset * zoom;
+        
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x + ox, s.y + oz);
+        ctx.strokeStyle = offset > 0 ? '#f59e0b' : '#3b82f6';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        
+        // Offset label
+        ctx.fillStyle = '#fff';
+        ctx.font = '9px monospace';
+        ctx.fillText(offset.toFixed(1) + 'm', s.x + ox + 4, s.y + oz);
+      }
+      
+      // Label
+      ctx.fillStyle = '#fff';
+      ctx.font = isSelected ? 'bold 11px system-ui' : '10px system-ui';
+      ctx.fillText(`${car.driver}`, s.x + 10, s.y - 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.font = '9px monospace';
+      ctx.fillText(`${car.speed.toFixed(0)}`, s.x + 10, s.y + 8);
+    }
+  }
+}
+
+// Playback controls
+playBtn.onclick = () => {
+  isPlaying = !isPlaying;
+  playBtn.textContent = isPlaying ? '⏸' : '▶';
+  if (isPlaying) {
+    lastTime = performance.now();
+    requestAnimationFrame(animate);
+  }
+};
+
+function animate(now) {
+  if (!isPlaying || !testData) return;
+  
+  const dt = (now - lastTime) / 1000;
+  lastTime = now;
+  
+  const frameRate = 60; // Telemetry is ~6fps (every 10 frames at 60fps)
+  const framesPerSecond = 6 * playSpeed;
+  currentFrame += dt * framesPerSecond;
+  
+  if (currentFrame >= testData.telemetry.length - 1) {
+    currentFrame = testData.telemetry.length - 1;
+    isPlaying = false;
+    playBtn.textContent = '▶';
+  }
+  
+  draw();
+  updateUI();
+  
+  if (isPlaying) {
+    requestAnimationFrame(animate);
+  }
+}
+
+timelineTrack.onclick = e => {
+  if (!testData) return;
+  const rect = timelineTrack.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const pct = x / rect.width;
+  currentFrame = Math.floor(pct * (testData.telemetry.length - 1));
+  draw();
+  updateUI();
+};
+
+speedSelect.onchange = () => {
+  playSpeed = parseFloat(speedSelect.value);
+};
+
+function updateUI() {
+  if (!testData || !testData.telemetry[currentFrame]) return;
+  
+  const snap = testData.telemetry[currentFrame];
+  const pct = currentFrame / (testData.telemetry.length - 1);
+  
+  timelineProgress.style.width = (pct * 100) + '%';
+  timelineHandle.style.left = (pct * 100) + '%';
+  
+  timeDisplay.textContent = `${snap.time.toFixed(2)}s / ${testData.duration.toFixed(2)}s`;
+  
+  // Update cars list
+  carsList.innerHTML = '';
+  const aiSnap = testData.aiStateHistory ? testData.aiStateHistory[Math.floor(currentFrame * testData.aiStateHistory.length / testData.telemetry.length)] : null;
+  
+  snap.cars.forEach((car, ci) => {
+    const aiCar = aiSnap?.cars.find(c => c.driverCode === car.driver);
+    const div = document.createElement('div');
+    div.className = 'car-info' + (selectedCar === car.driver ? ' active' : '');
+    div.onclick = () => { selectedCar = car.driver; draw(); updateUI(); };
+    
+    const color = driverColors[ci % driverColors.length];
+    
+    div.innerHTML = `
+      <div class="car-header">
+        <div class="car-dot" style="background:${color}; border-color:${color}"></div>
+        <div class="car-code">${car.driver}</div>
+        <div class="car-team">P${ci + 1}</div>
+      </div>
+      <div class="car-stats">
+        <div class="stat"><span class="stat-label">Speed</span><span class="stat-value">${car.speed.toFixed(0)}</span></div>
+        <div class="stat"><span class="stat-label">Target</span><span class="stat-value">${car.targetSpeedKmh.toFixed(0)}</span></div>
+        <div class="stat"><span class="stat-label">Waypoint</span><span class="stat-value">${car.waypoint}</span></div>
+        <div class="stat"><span class="stat-label">Surface</span><span class="stat-value">${car.surface}</span></div>
+      </div>
+      ${aiCar ? `
+        <div class="ai-state">
+          <span class="state-badge ${aiCar.overtakeState !== 'following' ? 'active' : ''}">${aiCar.overtakeState}</span>
+          ${Math.abs(aiCar.lateralOffset) > 0.5 ? `<span class="state-badge defending">DEFEND ${aiCar.lateralOffset.toFixed(1)}m</span>` : ''}
+          ${aiCar.carAlongsideLeft || aiCar.carAlongsideRight ? '<span class="state-badge active">SIDE</span>' : ''}
+          ${aiCar.recoveryMode ? '<span class="state-badge">RECOVERY</span>' : ''}
+        </div>
+      ` : ''}
+    `;
+    
+    carsList.appendChild(div);
+  });
+  
+  // Update AI state info
+  if (selectedCar && aiSnap) {
+    const aiCar = aiSnap.cars.find(c => c.driverCode === selectedCar);
+    if (aiCar) {
+      aiStateInfo.innerHTML = `
+        <div style="color:#eee; margin-bottom:8px"><strong>${selectedCar}</strong> AI State</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:4px">
+          <div>Overtake: <span style="color:#eee">${aiCar.overtakeState}</span></div>
+          <div>Waypoint: <span style="color:#eee">${aiCar.waypoint}</span></div>
+          <div>Lat Offset: <span style="color:#eee">${aiCar.lateralOffset.toFixed(2)}m</span></div>
+          <div>Target: <span style="color:#eee">${aiCar.targetLateralOffset.toFixed(2)}m</span></div>
+          <div>Ahead: <span style="color:#eee">${aiCar.closestAheadDist === Infinity ? '—' : aiCar.closestAheadDist.toFixed(1) + 'm'}</span></div>
+          <div>Behind: <span style="color:#eee">${aiCar.closestBehindDist === Infinity ? '—' : aiCar.closestBehindDist.toFixed(1) + 'm'}</span></div>
+        </div>
+      `;
+    }
+  }
+}
+
+// Pan and zoom
+canvas.addEventListener('mousedown', e => {
+  dragging = true;
+  dragStart.x = e.clientX;
+  dragStart.y = e.clientY;
+  panStart.x = pan.x;
+  panStart.y = pan.y;
+});
+
+canvas.addEventListener('mousemove', e => {
+  if (dragging) {
+    pan.x = panStart.x + (e.clientX - dragStart.x);
+    pan.y = panStart.y + (e.clientY - dragStart.y);
+    draw();
+  }
+});
+
+canvas.addEventListener('mouseup', () => dragging = false);
+canvas.addEventListener('mouseleave', () => dragging = false);
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? 0.9 : 1.1;
+  const mouseX = e.clientX;
+  const mouseY = e.clientY;
+  
+  const worldBefore = fromScreen(mouseX, mouseY);
+  zoom *= delta;
+  zoom = Math.max(0.1, Math.min(20, zoom));
+  const worldAfter = fromScreen(mouseX, mouseY);
+  
+  pan.x += (worldAfter.x - worldBefore.x) * zoom;
+  pan.y += (worldAfter.z - worldBefore.z) * zoom;
+  
+  draw();
+});
+
+canvas.addEventListener('click', e => {
+  if (!testData || !testData.telemetry[currentFrame]) return;
+  
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  
+  const snap = testData.telemetry[currentFrame];
+  let closest = null;
+  let closestDist = Infinity;
+  
+  for (const car of snap.cars) {
+    const s = toScreen(car.x, car.z);
+    const dist = Math.hypot(s.x - x, s.y - y);
+    if (dist < 20 && dist < closestDist) {
+      closest = car.driver;
+      closestDist = dist;
+    }
+  }
+  
+  if (closest) {
+    selectedCar = closest;
+    draw();
+    updateUI();
+  }
+});
+
+resetViewBtn.onclick = () => {
+  fitToTrack();
+  draw();
+};
+
+// Keyboard controls
+document.addEventListener('keydown', e => {
+  if (!testData) return;
+  
+  if (e.code === 'Space') {
+    e.preventDefault();
+    playBtn.click();
+  } else if (e.code === 'ArrowLeft') {
+    e.preventDefault();
+    currentFrame = Math.max(0, currentFrame - 1);
+    draw();
+    updateUI();
+  } else if (e.code === 'ArrowRight') {
+    e.preventDefault();
+    currentFrame = Math.min(testData.telemetry.length - 1, currentFrame + 1);
+    draw();
+    updateUI();
+  }
+});
+
+// Auto-load example if available
+if (window.location.hash === '#demo') {
+  fetch('/tmp/test-replay.json')
+    .then(r => r.json())
+    .then(loadTestData)
+    .catch(() => {});
+}
+</script>
+
+</body>
+</html>

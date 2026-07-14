@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Circuit Surface Baker</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: monospace;
+      background: #111;
+      color: #ddd;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px;
+      gap: 20px;
+      min-height: 100vh;
+    }
+    h1 { margin: 0; font-size: 16px; letter-spacing: 2px; color: #fff; }
+    .controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; justify-content: center; }
+    select, input[type=number] {
+      background: #222; color: #ddd; border: 1px solid #444;
+      padding: 7px 10px; font-family: monospace; font-size: 13px;
+    }
+    label { font-size: 13px; color: #aaa; display: flex; align-items: center; gap: 6px; }
+    button {
+      background: #2a6a2a; color: #fff; border: none;
+      padding: 8px 22px; font-family: monospace; font-size: 13px;
+      cursor: pointer; letter-spacing: 1px;
+    }
+    button:hover:not(:disabled) { background: #3a8a3a; }
+    button#seg-bake { background: #2a4a8a; }
+    button#seg-bake:hover:not(:disabled) { background: #3a5aaa; }
+    button:disabled { background: #333; color: #666; cursor: not-allowed; }
+    #status { font-size: 12px; color: #888; min-height: 18px; }
+    #preview-wrap {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    #preview-label { font-size: 11px; color: #666; }
+    canvas { border: 1px solid #333; max-width: min(640px, 90vw); max-height: 640px; object-fit: contain; }
+  </style>
+</head>
+<body>
+  <h1>CIRCUIT SURFACE BAKER</h1>
+
+  <div class="controls">
+    <select id="track">
+      <option value="austin">Austin</option>
+      <option value="bahrain">Bahrain</option>
+      <option value="baku">Baku</option>
+      <option value="barcelona">Barcelona</option>
+      <option value="budapest">Budapest</option>
+      <option value="imola">Imola</option>
+      <option value="jeddah">Jeddah</option>
+      <option value="lusail">Lusail</option>
+      <option value="melbourne">Melbourne</option>
+      <option value="mexico">Mexico</option>
+      <option value="miami">Miami</option>
+      <option value="monaco">Monaco</option>
+      <option value="montreal">Montreal</option>
+      <option value="monza">Monza</option>
+      <option value="saopaulo">Sao Paulo</option>
+      <option value="shanghai">Shanghai</option>
+      <option value="silverstone">Silverstone</option>
+      <option value="singapore">Singapore</option>
+      <option value="spa">Spa</option>
+      <option value="spielberg">Spielberg</option>
+      <option value="suzuka">Suzuka</option>
+      <option value="vegas">Vegas</option>
+      <option value="yasmarina">Yas Marina</option>
+      <option value="zandvoort">Zandvoort</option>
+    </select>
+    <label>
+      Resolution
+      <input id="resolution" type="number" value="4096" min="512" max="8192" step="512" style="width:80px">
+    </label>
+    <button id="bake">Bake Visual</button>
+    <button id="seg-bake">Bake Segmentation</button>
+  </div>
+
+  <div id="status"></div>
+
+  <div id="preview-wrap">
+    <canvas id="preview"></canvas>
+    <div id="preview-label"></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { CircuitLoader } from './circuit-loader.js';
+
+    // Palette: surface type → exact RGB baked into the segmentation PNG.
+    // Must stay in sync with SEG_PALETTE in surface-detection.js.
+    const SEG_PALETTE = {
+      track_asphalt:   0x3c3c3c,
+      asphalt_runoff:  0x787878,
+      service_asphalt: 0x787878,
+      painted_apron:   0x0088cc,
+      anti_cut_paint:  0xcc0088,
+      gravel_trap:     0xaa8844,
+      grass:           0x228822,
+      turf:            0x44cc44,
+      flat_kerb:       0xcc4422,
+      sawtooth_kerb:   0xcc4422,
+      sausage_kerb:    0xaa2200,
+      kerb:            0xcc4422,
+    };
+    // Kerb type name → palette key
+    const KERB_TYPE_TO_SEG = {
+      FLAT: 'flat_kerb', EXIT: 'flat_kerb',
+      STANDARD: 'sawtooth_kerb', AGGRESSIVE: 'sawtooth_kerb',
+      SAUSAGE: 'sausage_kerb',
+    };
+
+    const btn    = document.getElementById('bake');
+    const segBtn = document.getElementById('seg-bake');
+    const status = document.getElementById('status');
+    const allBtns = () => [btn, segBtn];
+
+    function withButtons(fn) {
+      return async () => {
+        const trackId    = document.getElementById('track').value;
+        const resolution = Math.max(512, parseInt(document.getElementById('resolution').value) || 4096);
+        allBtns().forEach(b => b.disabled = true);
+        status.textContent = '';
+        document.getElementById('preview-wrap').style.display = 'none';
+        try { await fn(trackId, resolution); }
+        catch (err) { status.textContent = `Error: ${err.message}`; console.error(err); }
+        finally { allBtns().forEach(b => b.disabled = false); }
+      };
+    }
+
+    btn.addEventListener('click', withButtons(bake));
+    segBtn.addEventListener('click', withButtons(bakeSegmentation));
+
+    async function bake(trackId, resolution) {
+      const renderer = new THREE.WebGLRenderer({ antialias: false });
+      // Not attached to DOM — purely offscreen.
+
+      try {
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x3d3b30); // muted terrain fallback
+
+        status.textContent = `Loading ${trackId} GeoJSON…`;
+        const loader  = new CircuitLoader();
+        const circuit = await loader.loadCircuit(`./circuits/${trackId}.geojson`);
+        circuit.properties          = circuit.properties || {};
+        circuit.properties.trackId  = trackId;
+
+        status.textContent = `Building geometry…`;
+        const result     = await loader.createTrackMesh(circuit, scene);
+        const trackGroup = result.group;
+
+        // Tight bounding box of all track geometry (track, runoff, kerbs, barriers).
+        const box = new THREE.Box3().setFromObject(trackGroup);
+        box.expandByScalar(80); // 80 m margin all around
+
+        const center = box.getCenter(new THREE.Vector3());
+        const size   = box.getSize(new THREE.Vector3());
+        const halfX  = size.x / 2;
+        const halfZ  = size.z / 2;
+
+        // Scale image so the longer dimension = resolution and texels are square.
+        const aspect = size.x / size.z;
+        let imgW, imgH;
+        if (aspect >= 1) {
+          imgW = resolution;
+          imgH = Math.max(1, Math.round(resolution / aspect));
+        } else {
+          imgH = resolution;
+          imgW = Math.max(1, Math.round(resolution * aspect));
+        }
+
+        status.textContent = `Rendering ${imgW}×${imgH}…`;
+        renderer.setSize(imgW, imgH);
+
+        // Orthographic camera looking straight down (-Y).
+        // up=(0,0,-1) → camera X = world X, camera Y = world -Z.
+        // Result: image left=worldXmin, right=worldXmax, top=worldZmin, bottom=worldZmax.
+        const cam = new THREE.OrthographicCamera(-halfX, halfX, halfZ, -halfZ, 1, 2000);
+        cam.position.set(center.x, 1000, center.z);
+        cam.up.set(0, 0, -1);
+        cam.lookAt(center.x, 0, center.z);
+        cam.updateProjectionMatrix();
+
+        // Swap every mesh to MeshBasicMaterial(color) so async texture loads
+        // (aoMap, normalMap) don't kill the output.
+        // Meshes that use alphaMap (rubber tire lines, skid marks) are hidden —
+        // they'd render as solid black without the mask. Kerbs and markings use
+        // map (colour texture) not alphaMap, so they're kept.
+        const matOverrides = [];
+        scene.traverse(obj => {
+          if (!obj.isMesh || !obj.material) return;
+          const orig = obj.material;
+          if (orig.alphaMap) {
+            matOverrides.push({ obj, origMat: orig, basic: null, wasVisible: obj.visible });
+            obj.visible = false;
+          } else {
+            const basic = new THREE.MeshBasicMaterial({
+              color: orig.color ? orig.color.clone() : new THREE.Color(0xffffff),
+              map: orig.map ?? null,         // kerb stripes, finish line, markings
+              transparent: orig.transparent ?? false,
+              opacity: orig.opacity ?? 1.0,
+              side: orig.side ?? THREE.DoubleSide,
+            });
+            matOverrides.push({ obj, origMat: orig, basic, wasVisible: obj.visible });
+            obj.material = basic;
+          }
+        });
+
+        const target = new THREE.WebGLRenderTarget(imgW, imgH, {
+          format: THREE.RGBAFormat,
+          type: THREE.UnsignedByteType,
+        });
+        renderer.setRenderTarget(target);
+        renderer.render(scene, cam);
+        renderer.setRenderTarget(null);
+
+        // Restore.
+        for (const { obj, origMat, basic, wasVisible } of matOverrides) {
+          obj.material = origMat;
+          obj.visible = wasVisible;
+          basic?.dispose();
+        }
+
+        // Read pixels — WebGL origin is bottom-left; flip vertically for PNG.
+        const pixels   = new Uint8Array(imgW * imgH * 4);
+        renderer.readRenderTargetPixels(target, 0, 0, imgW, imgH, pixels);
+        target.dispose();
+
+        const flipped  = new Uint8Array(imgW * imgH * 4);
+        const rowBytes = imgW * 4;
+        for (let row = 0; row < imgH; row++) {
+          flipped.set(
+            pixels.subarray(row * rowBytes, (row + 1) * rowBytes),
+            (imgH - 1 - row) * rowBytes,
+          );
+        }
+
+        status.textContent = 'Encoding PNG…';
+        const offscreen = new OffscreenCanvas(imgW, imgH);
+        offscreen.getContext('2d').putImageData(
+          new ImageData(new Uint8ClampedArray(flipped), imgW, imgH), 0, 0,
+        );
+        const blob = await offscreen.convertToBlob({ type: 'image/png' });
+        triggerDownload(blob, `${trackId}-surface.png`);
+
+        // Companion JSON: world-space frustum bounds for UV reconstruction.
+        // After Y-flip: image top (v=0) = world Z min, image bottom (v=1) = world Z max.
+        // UV formula: u = (worldX - worldXMin) / (worldXMax - worldXMin)
+        //             v = (worldZ - worldZMin) / (worldZMax - worldZMin)
+        const worldXMin = center.x - halfX;
+        const worldXMax = center.x + halfX;
+        const worldZMin = center.z - halfZ;
+        const worldZMax = center.z + halfZ;
+        triggerDownload(
+          new Blob([JSON.stringify({
+            trackId,
+            worldXMin, worldXMax, worldZMin, worldZMax,
+            imageWidth: imgW, imageHeight: imgH,
+            uvFormula: 'u=(worldX-worldXMin)/(worldXMax-worldXMin); v=(worldZ-worldZMin)/(worldZMax-worldZMin)',
+          }, null, 2)], { type: 'application/json' }),
+          `${trackId}-surface.json`,
+        );
+
+        // Show scaled-down preview.
+        const preview = document.getElementById('preview');
+        const maxPx   = Math.min(640, window.innerWidth - 40);
+        if (aspect >= 1) {
+          preview.width  = maxPx;
+          preview.height = Math.round(maxPx / aspect);
+        } else {
+          preview.height = maxPx;
+          preview.width  = Math.round(maxPx * aspect);
+        }
+        preview.getContext('2d').drawImage(
+          await createImageBitmap(blob), 0, 0, preview.width, preview.height,
+        );
+        const wrap = document.getElementById('preview-wrap');
+        wrap.style.display = 'flex';
+        document.getElementById('preview-label').textContent =
+          `${trackId} · ${imgW}×${imgH}px · ${(blob.size / 1024 / 1024).toFixed(1)} MB`;
+
+        status.textContent = 'Done — check your downloads.';
+      } finally {
+        renderer.dispose();
+      }
+    }
+
+    async function bakeSegmentation(trackId, resolution) {
+      const renderer = new THREE.WebGLRenderer({ antialias: false });
+      try {
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x000000); // black = outside circuit
+
+        status.textContent = `Loading ${trackId} GeoJSON…`;
+        const loader  = new CircuitLoader();
+        const circuit = await loader.loadCircuit(`./circuits/${trackId}.geojson`);
+        circuit.properties         = circuit.properties || {};
+        circuit.properties.trackId = trackId;
+
+        status.textContent = `Building geometry…`;
+        const result     = await loader.createTrackMesh(circuit, scene);
+        const trackGroup = result.group;
+
+        const box    = new THREE.Box3().setFromObject(trackGroup);
+        box.expandByScalar(80);
+        const center = box.getCenter(new THREE.Vector3());
+        const size   = box.getSize(new THREE.Vector3());
+        const halfX  = size.x / 2;
+        const halfZ  = size.z / 2;
+
+        const aspect = size.x / size.z;
+        const imgW = aspect >= 1 ? resolution : Math.max(1, Math.round(resolution * aspect));
+        const imgH = aspect >= 1 ? Math.max(1, Math.round(resolution / aspect)) : resolution;
+
+        renderer.setSize(imgW, imgH);
+        const cam = new THREE.OrthographicCamera(-halfX, halfX, halfZ, -halfZ, 1, 2000);
+        cam.position.set(center.x, 1000, center.z);
+        cam.up.set(0, 0, -1);
+        cam.lookAt(center.x, 0, center.z);
+        cam.updateProjectionMatrix();
+
+        // Override every mesh with a flat palette color based on surface type.
+        // Meshes with no known type become invisible (black background shows through).
+        const matOverrides = [];
+        scene.traverse(obj => {
+          if (!obj.isMesh || !obj.material) return;
+          // Resolve surface key
+          const kind = obj.userData.renderSurface?.kind;
+          const kerbType = obj.userData.kerbType
+            ? KERB_TYPE_TO_SEG[obj.userData.kerbType] : null;
+          const key = kind || kerbType;
+          const hex = key ? SEG_PALETTE[key] : null;
+
+          if (hex == null) {
+            // No known surface — hide so black background shows
+            matOverrides.push({ obj, origMat: obj.material, basic: null, wasVisible: obj.visible });
+            obj.visible = false;
+          } else {
+            const basic = new THREE.MeshBasicMaterial({
+              color: hex,
+              side: THREE.DoubleSide,
+            });
+            matOverrides.push({ obj, origMat: obj.material, basic, wasVisible: obj.visible });
+            obj.material = basic;
+          }
+        });
+
+        status.textContent = `Rendering segmentation ${imgW}×${imgH}…`;
+        const target = new THREE.WebGLRenderTarget(imgW, imgH, {
+          format: THREE.RGBAFormat, type: THREE.UnsignedByteType,
+        });
+        renderer.setRenderTarget(target);
+        renderer.render(scene, cam);
+        renderer.setRenderTarget(null);
+
+        for (const { obj, origMat, basic, wasVisible } of matOverrides) {
+          obj.material = origMat;
+          obj.visible = wasVisible;
+          basic?.dispose();
+        }
+
+        const pixels  = new Uint8Array(imgW * imgH * 4);
+        renderer.readRenderTargetPixels(target, 0, 0, imgW, imgH, pixels);
+        target.dispose();
+
+        const flipped  = new Uint8Array(imgW * imgH * 4);
+        const rowBytes = imgW * 4;
+        for (let row = 0; row < imgH; row++) {
+          flipped.set(pixels.subarray(row * rowBytes, (row + 1) * rowBytes), (imgH - 1 - row) * rowBytes);
+        }
+
+        status.textContent = 'Encoding…';
+        const offscreen = new OffscreenCanvas(imgW, imgH);
+        offscreen.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(flipped), imgW, imgH), 0, 0);
+        const blob = await offscreen.convertToBlob({ type: 'image/png' });
+        triggerDownload(blob, `${trackId}-seg.png`);
+
+        // Also download bounds JSON (same camera, reused for both modes)
+        triggerDownload(
+          new Blob([JSON.stringify({
+            trackId,
+            worldXMin: center.x - halfX, worldXMax: center.x + halfX,
+            worldZMin: center.z - halfZ, worldZMax: center.z + halfZ,
+            imageWidth: imgW, imageHeight: imgH,
+            uvFormula: 'u=(worldX-worldXMin)/(worldXMax-worldXMin); v=(worldZ-worldZMin)/(worldZMax-worldZMin)',
+            palette: Object.fromEntries(Object.entries(SEG_PALETTE).map(([k, v]) => [k, '#' + v.toString(16).padStart(6, '0')])),
+          }, null, 2)], { type: 'application/json' }),
+          `${trackId}-surface.json`,
+        );
+
+        const preview = document.getElementById('preview');
+        const maxPx   = Math.min(640, window.innerWidth - 40);
+        preview.width  = aspect >= 1 ? maxPx : Math.round(maxPx * aspect);
+        preview.height = aspect >= 1 ? Math.round(maxPx / aspect) : maxPx;
+        preview.getContext('2d').drawImage(await createImageBitmap(blob), 0, 0, preview.width, preview.height);
+        document.getElementById('preview-wrap').style.display = 'flex';
+        document.getElementById('preview-label').textContent =
+          `${trackId} seg · ${imgW}×${imgH}px — paint with palette colors, save as ${trackId}-seg.png`;
+
+        status.textContent = 'Done — check your downloads.';
+      } finally {
+        renderer.dispose();
+      }
+    }
+
+    function triggerDownload(blob, filename) {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+  </script>
+</body>
+</html>
